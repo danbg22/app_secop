@@ -14,7 +14,7 @@ void main() {
         expect(nits.add(n), isTrue, reason: 'NIT repetido $n');
       }
     }
-    expect(LogosEntidades.logos.length, 122);
+    expect(LogosEntidades.logos.length, 125);
   });
 
   test('reconoce por NIT con o sin dígito de verificación', () {

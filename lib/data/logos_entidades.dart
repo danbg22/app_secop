@@ -369,6 +369,18 @@ class LogosEntidades {
         'ALCALDIA MUNICIPAL DE SAN ALBERTO',
       ],
     ),
+    // Escudos tomados de los sitios oficiales de las alcaldías.
+    LogoEntidad(archivo: 'la_paz_cesar.png', nits: ['800096605']),
+    LogoEntidad(
+      archivo: 'san_martin_cesar.png',
+      nits: ['892301093'],
+      nombres: ['SAN MARTIN, CESAR', 'SAN MARTIN CESAR'],
+    ),
+    LogoEntidad(
+      archivo: 'becerril.png',
+      nits: ['800096576'],
+      nombres: ['ALCALDIA DE BECERRIL', 'MUNICIPIO DE BECERRIL'],
+    ),
     LogoEntidad(
       archivo: 'corpocesar.png',
       nits: ['892301483'],

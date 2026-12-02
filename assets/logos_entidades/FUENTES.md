@@ -126,6 +126,9 @@ Su uso no implica respaldo de la entidad. Las imágenes se recortaron y se reduj
 | colombia_compra.png | https://www.colombiacompra.gov.co |
 | corpocesar.png | https://www.corpocesar.gov.co |
 | emdupar.png | https://emdupar.gov.co |
+| la_paz_cesar.png | https://www.lapazrobles-cesar.gov.co (escudo sin el texto inferior) |
+| san_martin_cesar.png | https://www.sanmartin-cesar.gov.co |
+| becerril.png | https://www.becerril-cesar.gov.co |
 | ica.png | https://www.ica.gov.co |
 | idu.png | https://www.idu.gov.co |
 | invima.png | https://www.invima.gov.co |
