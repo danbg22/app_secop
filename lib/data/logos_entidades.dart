@@ -319,6 +319,57 @@ class LogosEntidades {
       nombres: ['ALCALDIA MUNICIPAL DE VALLEDUPAR', 'ALCALDIA DE VALLEDUPAR'],
     ),
     LogoEntidad(
+      archivo: 'la_jagua_de_ibirico.png',
+      nits: ['800108683'],
+      nombres: [
+        'ALCALDIA MUNICIPAL DE LA JAGUA DE IBIRICO',
+        'ALCALDIA DE LA JAGUA DE IBIRICO',
+        'MUNICIPIO DE LA JAGUA DE IBIRICO',
+      ],
+    ),
+    LogoEntidad(
+      archivo: 'agustin_codazzi.png',
+      nits: ['800096558'],
+      nombres: [
+        'MUNICIPIO DE AGUSTIN CODAZZI',
+        'ALCALDIA DE AGUSTIN CODAZZI',
+        'ALCALDIA MUNICIPAL DE AGUSTIN CODAZZI',
+      ],
+    ),
+    LogoEntidad(
+      archivo: 'astrea.png',
+      nits: ['892301541'],
+      nombres: [
+        'MUNICIPIO DE ASTREA',
+        'ALCALDIA DE ASTREA',
+        'ALCALDIA MUNICIPAL DE ASTREA',
+      ],
+    ),
+    LogoEntidad(
+      archivo: 'bosconia.png',
+      nits: ['892301130'],
+      nombres: [
+        'MUNICIPIO DE BOSCONIA',
+        'ALCALDIA DE BOSCONIA',
+        'ALCALDIA MUNICIPIO DE BOSCONIA',
+        'ALCALDIA MUNICIPAL DE BOSCONIA',
+      ],
+    ),
+    LogoEntidad(
+      archivo: 'gonzalez_cesar.png',
+      nits: ['800096597'],
+      nombres: ['MUNICIPIO DE GONZALEZ'],
+    ),
+    LogoEntidad(
+      archivo: 'san_alberto.png',
+      nits: ['800096619'],
+      nombres: [
+        'MUNICIPIO DE SAN ALBERTO',
+        'ALCALDIA DE SAN ALBERTO',
+        'ALCALDIA MUNICIPAL DE SAN ALBERTO',
+      ],
+    ),
+    LogoEntidad(
       archivo: 'corpocesar.png',
       nits: ['892301483'],
       nombres: ['CORPOCESAR'],

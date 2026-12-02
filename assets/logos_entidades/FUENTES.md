@@ -104,6 +104,12 @@ Su uso no implica respaldo de la entidad. Las imágenes se recortaron y se reduj
 | unp.png | [Logo UNP.svg](https://commons.wikimedia.org/wiki/File:Logo_UNP.svg) | CC BY-SA 4.0 |
 | valle_cauca.png | [Escudo del Valle del Cauca.svg](https://commons.wikimedia.org/wiki/File:Escudo_del_Valle_del_Cauca.svg) | CC BY-SA 3.0 |
 | valledupar.png | [Escudo de Valledupar.svg](https://commons.wikimedia.org/wiki/File:Escudo_de_Valledupar.svg) | CC BY-SA 3.0 |
+| la_jagua_de_ibirico.png | [Escudo de La Jagua de Ibirico.svg](https://commons.wikimedia.org/wiki/File:Escudo_de_La_Jagua_de_Ibirico.svg) | CC BY-SA 3.0 |
+| agustin_codazzi.png | [Escudo de Agustín Codazzi (Cesar).svg](https://commons.wikimedia.org/wiki/File:Escudo_de_Agust%C3%ADn_Codazzi_(Cesar).svg) | CC BY-SA 3.0 |
+| astrea.png | [Escudo de Astrea.svg](https://commons.wikimedia.org/wiki/File:Escudo_de_Astrea.svg) | CC BY-SA 4.0 |
+| bosconia.png | [Escudo de Bosconia (Cesar).png](https://commons.wikimedia.org/wiki/File:Escudo_de_Bosconia_(Cesar).png) | CC0 |
+| gonzalez_cesar.png | [Escudo de González (Cesar).svg](https://commons.wikimedia.org/wiki/File:Escudo_de_Gonz%C3%A1lez_(Cesar).svg) | CC BY-SA 3.0 |
+| san_alberto.png | [Escudo de San Alberto (Cesar).svg](https://commons.wikimedia.org/wiki/File:Escudo_de_San_Alberto_(Cesar).svg) | CC BY-SA 3.0 |
 | vaupes.png | [Escudo del Vaupés.svg](https://commons.wikimedia.org/wiki/File:Escudo_del_Vaup%C3%A9s.svg) | CC BY-SA 3.0 |
 | vichada.png | [Escudo del Vichada.svg](https://commons.wikimedia.org/wiki/File:Escudo_del_Vichada.svg) | CC BY-SA 3.0 |
 | villavicencio.png | [Escudo de Villavicencio.svg](https://commons.wikimedia.org/wiki/File:Escudo_de_Villavicencio.svg) | CC BY-SA 3.0 |
