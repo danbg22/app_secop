@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'auth_gate.dart';
@@ -36,6 +37,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await _activarAppCheck();
+  // Firebase recupera la sesión guardada de forma asíncrona. Se espera a que
+  // la confirme antes de la primera pantalla: si no, al recargar se veía la
+  // portada un instante y luego la app volvía a donde estaba.
+  await FirebaseAuth.instance
+      .authStateChanges()
+      .first
+      .timeout(const Duration(seconds: 6), onTimeout: () => null);
+  await AuthService.cerrarSiSeCerroElNavegador();
   await AuthService.restoreSessionFromPrefs();
   AuthService.refrescarVerificacionAlIniciar();
   // Consultas a Datos Abiertos de la última hora, guardadas en el navegador.

@@ -30,6 +30,9 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   bool _passwordVisible = false;
 
+  /// Sin marcar, la sesión se cierra al cerrar el navegador.
+  bool _mantenerSesion = false;
+
   @override
   void dispose() {
     _emailController.dispose();
@@ -70,6 +73,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
     try {
       await AuthService.signInWithEmail(email, password);
+      await AuthService.recordarSesion(mantener: _mantenerSesion);
       _passwordController.clear();
       if (!mounted) return;
 
@@ -95,6 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
     try {
       await signIn();
+      await AuthService.recordarSesion(mantener: _mantenerSesion);
       if (!mounted) return;
 
       final displayName = AuthService.getActiveUserDisplayName();
@@ -333,29 +338,65 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 8),
 
-            // Olvidé mi contraseña
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _isLoading ? null : _resetPassword,
-                style: TextButton.styleFrom(
-                  foregroundColor: Cristal.acentoClaro,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 4,
+            // Mantener la sesión · Olvidé mi contraseña
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: _isLoading
+                        ? null
+                        : () => setState(
+                            () => _mantenerSesion = !_mantenerSesion,
+                          ),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Row(
+                      children: [
+                        Checkbox(
+                          value: _mantenerSesion,
+                          onChanged: _isLoading
+                              ? null
+                              : (v) => setState(
+                                  () => _mantenerSesion = v ?? false,
+                                ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        Flexible(
+                          child: Text(
+                            'Mantener la sesión iniciada en este equipo',
+                            style: TextStyle(
+                              color: Cristal.textoMedio,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: Text(
-                  'Olvidé mi contraseña',
-                  style: TextStyle(
-                    color: Cristal.acentoClaro,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: _isLoading ? null : _resetPassword,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Cristal.acentoClaro,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    'Olvidé mi contraseña',
+                    style: TextStyle(
+                      color: Cristal.acentoClaro,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
             const SizedBox(height: 16),
 

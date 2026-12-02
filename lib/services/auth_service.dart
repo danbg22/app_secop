@@ -16,6 +16,7 @@ import 'consent_service.dart';
 import 'payment_service.dart';
 import 'registro_cedula.dart';
 import 'security_service.dart';
+import '../utils/marca_sesion.dart';
 import 'seguimiento_service.dart';
 
 class AuthServiceException implements Exception {
@@ -1072,10 +1073,35 @@ class AuthService {
     }
   }
 
+  /// Preferencia de "Mantener la sesión iniciada en este equipo".
+  static const _kCerrarAlSalir = 'cerrarSesionAlSalir';
+
+  /// Guarda lo que eligió la persona al iniciar sesión. Sin "mantener", la
+  /// sesión dura mientras el navegador siga abierto (cookie de sesión).
+  static Future<void> recordarSesion({required bool mantener}) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kCerrarAlSalir, !mantener);
+    if (!mantener) marcarSesion();
+  }
+
+  /// Al abrir la app: si la persona no pidió mantener la sesión y el
+  /// navegador se cerró desde entonces (ya no está la cookie), se cierra.
+  static Future<void> cerrarSiSeCerroElNavegador() async {
+    if (!kIsWeb) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_kCerrarAlSalir) == true && !hayMarcaDeSesion()) {
+        await signOut();
+      }
+    } catch (_) {}
+  }
+
   static Future<void> signOut() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await _purgeSessionFlags(prefs);
+      await prefs.remove(_kCerrarAlSalir);
+      borrarMarcaDeSesion();
       _resetInMemorySession();
 
       await FirebaseAuth.instance.signOut();

@@ -156,6 +156,13 @@
     let sesionRecordada = false;
     try {
       sesionRecordada = localStorage.getItem('flutter.isLoggedIn') === 'true';
+      // Quien no marcó "Mantener la sesión iniciada" vuelve a la portada
+      // después de cerrar el navegador (la cookie de sesión ya no está).
+      if (sesionRecordada &&
+          localStorage.getItem('flutter.cerrarSesionAlSalir') === 'true' &&
+          !document.cookie.split(';').some((c) => c.trim() === 'cl_sesion_activa=1')) {
+        sesionRecordada = false;
+      }
     } catch (_) {
       // El acceso sigue disponible mediante los enlaces de la portada.
     }

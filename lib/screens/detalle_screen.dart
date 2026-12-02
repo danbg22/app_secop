@@ -840,7 +840,10 @@ $sanitizedQuestion
         final texto = response.text?.trim() ?? '';
         final respuestaLimpia = texto.isNotEmpty
             ? texto
-            : _respuestaSinConexion(cleanText);
+            : _respuestaSinConexion(
+                cleanText,
+                motivo: 'El Copiloto IA no devolvió texto para esta consulta.',
+              );
         _mensajes.add({'sender': 'ai', 'text': respuestaLimpia});
       });
     } catch (error) {
@@ -850,7 +853,10 @@ $sanitizedQuestion
         _isTyping = false;
         _mensajes.add({
           'sender': 'ai',
-          'text': _respuestaSinConexion(cleanText),
+          'text': _respuestaSinConexion(
+            cleanText,
+            motivo: _motivoFallaIa(error),
+          ),
         });
       });
     }
@@ -961,9 +967,38 @@ FORMATO (Markdown)
     return buffer.toString().trimRight();
   }
 
-  String _respuestaSinConexion(String pregunta) =>
+  String _respuestaSinConexion(String pregunta, {required String motivo}) =>
       '${_generarRespuestaLocalInteligente(pregunta)}\n\n'
-      '_Respuesta automática con los datos del contrato: el Copiloto IA no está disponible en este momento._';
+      '**Respuesta automática con los datos del contrato.** $motivo';
+
+  /// Explica por qué no respondió Gemini, para no decir "sin conexión"
+  /// cuando el problema es otro.
+  static String _motivoFallaIa(Object error) {
+    if (error is TimeoutException) {
+      return 'El Copiloto IA tardó demasiado en responder; intenta de nuevo.';
+    }
+    final t = error.toString().toLowerCase();
+    if (t.contains('app check') || t.contains('appcheck')) {
+      return 'No pudimos verificar este navegador ante el servicio de IA (App Check). '
+          'Recarga la página e intenta de nuevo.';
+    }
+    if (t.contains('quota') ||
+        t.contains('resource_exhausted') ||
+        t.contains('429')) {
+      return 'El servicio de IA alcanzó su límite de uso por ahora; intenta en unos minutos.';
+    }
+    if (t.contains('not found') ||
+        t.contains('no longer available') ||
+        t.contains('404')) {
+      return 'El modelo de IA configurado no está disponible; avísanos para actualizarlo.';
+    }
+    if (t.contains('failed to fetch') ||
+        t.contains('network') ||
+        t.contains('socket')) {
+      return 'No hubo conexión con el servicio de IA; revisa tu internet e intenta de nuevo.';
+    }
+    return 'El Copiloto IA no respondió esta vez; intenta de nuevo en un momento.';
+  }
 
   /// Respuesta de respaldo (sin Gemini) con el mismo formato del Copiloto:
   /// viñetas cortas y negrita solo en los datos clave.
@@ -1031,7 +1066,7 @@ FORMATO (Markdown)
     if (RegExp(r'resum|objeto|trata').hasMatch(q)) {
       return '**Objeto:** $_descripcionContrato\n\n$datosClave';
     }
-    return 'Sin conexión con el Copiloto IA no es posible responder esta consulta específica. Datos clave del contrato:\n\n$datosClave';
+    return 'Sin el Copiloto IA no es posible responder esta consulta específica. Datos clave del contrato:\n\n$datosClave';
   }
 
   void _bajarScrollChat() {
