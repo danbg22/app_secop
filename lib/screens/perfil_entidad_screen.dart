@@ -24,7 +24,7 @@ import '../widgets/presupuesto_dependencias_panel.dart';
 import '../widgets/boton_seguir.dart';
 import '../widgets/seleccion_contratos_reporte.dart';
 import 'detalle_screen.dart';
-import 'perfil_contratista_screen.dart';
+import 'contratos_contratista_entidad_screen.dart';
 import 'sections/entidades_section.dart';
 import 'sections/procesos_section.dart';
 import '../tema/cristal.dart';
@@ -3790,6 +3790,15 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
     );
   }
 
+  /// Contratos del contratista con esta entidad; desde ahí, su perfil.
+  Widget _contratosDe(_ContractorSummary item) =>
+      ContratosContratistaEntidadScreen(
+        contratista: item.name,
+        documento: item.document,
+        entidad: widget.entity.name,
+        nitEntidad: widget.entity.nit,
+      );
+
   /// Un contratista de la entidad como tarjeta, para el celular.
   Widget _tarjetaContratista(_ContractorSummary item) {
     return InkWell(
@@ -3797,12 +3806,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => PerfilContratistaScreen(
-            nombreContratista: item.name,
-            nombreBuscado: item.name,
-            nit: item.document,
-            documentoProveedor: item.document,
-          ),
+          builder: (_) => _contratosDe(item),
         ),
       ),
       child: Padding(
@@ -4556,7 +4560,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
                 ..sort((a, b) => b.valor.compareTo(a.valor));
               return _tablaContratistas(
                 [for (final p in unidos) _resumenDe(p)],
-                descripcion: 'Historial de proveedores publicado en SECOP I y II para toda la entidad. Selecciona un proveedor para ver su perfil.',
+                descripcion: 'Historial de proveedores publicado en SECOP I y II para toda la entidad. Selecciona un proveedor para ver sus contratos con la entidad.',
                 cargando:
                     buscado.connectionState == ConnectionState.waiting,
                 historico: true,
@@ -4566,7 +4570,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
         }
         final detalle = _tablaContratistas(
           [for (final persona in personas) _resumenDe(persona)],
-          descripcion: 'Historial de proveedores publicado en SECOP I y II para toda la entidad. Selecciona un proveedor para ver su perfil.',
+          descripcion: 'Historial de proveedores publicado en SECOP I y II para toda la entidad. Selecciona un proveedor para ver sus contratos con la entidad.',
           cargando: cargando,
           historico: true,
           sinConfirmar: resultado?.parcial == true || snapshot.hasError,
@@ -4851,12 +4855,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => PerfilContratistaScreen(
-                            nombreContratista: pageItems[i].name,
-                            nombreBuscado: pageItems[i].name,
-                            nit: pageItems[i].document,
-                            documentoProveedor: pageItems[i].document,
-                          ),
+                          builder: (_) => _contratosDe(pageItems[i]),
                         ),
                       );
                     },
