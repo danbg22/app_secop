@@ -1,6 +1,7 @@
 import '../utils/nit.dart';
 import '../data/colombia_entities_database.dart';
 import 'datos_abiertos.dart';
+import '../data/municipios_secop.dart';
 
 /// Estados por los que se puede filtrar un proceso de SECOP II.
 enum FiltroEstadoProceso {
@@ -124,6 +125,12 @@ class ProcesoSecop {
   String get entidad => _t('entidad');
   String get nitEntidad => _t('nit_entidad');
   String get departamento => _t('departamento_entidad');
+  String get ciudad => _t('ciudad_entidad');
+
+  /// "Valledupar, Cesar"; omite los valores que SECOP deja sin definir.
+  String get ubicacion => [ciudad, departamento]
+      .where((v) => v.isNotEmpty && v != 'No Definido' && v != 'No Aplica')
+      .join(', ');
   String get modalidad => _t('modalidad_de_contratacion');
   String get fase => _t('fase');
   String get estadoSecop => _t('estado_del_procedimiento');
@@ -273,6 +280,48 @@ class ProcesosSecopService {
 
   static String _literal(String s) => "'${s.replaceAll("'", "''")}'";
 
+  /// Departamentos tal como los escribe SECOP II en `departamento_entidad`.
+  static const departamentos = [
+    'Amazonas',
+    'Antioquia',
+    'Arauca',
+    'Atlántico',
+    'Bolívar',
+    'Boyacá',
+    'Caldas',
+    'Caquetá',
+    'Casanare',
+    'Cauca',
+    'Cesar',
+    'Chocó',
+    'Córdoba',
+    'Cundinamarca',
+    'Distrito Capital de Bogotá',
+    'Guainía',
+    'Guaviare',
+    'Huila',
+    'La Guajira',
+    'Magdalena',
+    'Meta',
+    'Nariño',
+    'Norte de Santander',
+    'Putumayo',
+    'Quindío',
+    'Risaralda',
+    'San Andrés, Providencia y Santa Catalina',
+    'Santander',
+    'Sucre',
+    'Tolima',
+    'Valle del Cauca',
+    'Vaupés',
+    'Vichada',
+  ];
+
+  /// Municipios con procesos publicados en un departamento, en orden
+  /// alfabético (catálogo local: consultarlo en línea tarda hasta 20 s).
+  static List<String> municipiosDe(String departamento) =>
+      municipiosSecop[departamento] ?? const [];
+
   static final _idValido = RegExp(r'^[A-Z0-9]+\.[A-Z]+\.[0-9]+$');
 
   static bool idCompartible(String id) =>
@@ -316,6 +365,7 @@ class ProcesosSecopService {
     CursorProcesos desde = const CursorProcesos(),
     String nitEntidad = '',
     String departamento = '',
+    String ciudad = '',
     String entidad = '',
   }) async {
     const fecha = 'fecha_de_publicacion_del';
@@ -423,6 +473,8 @@ class ProcesosSecopService {
           "upper(entidad) LIKE '%${_patron(palabra)}%'",
       if (departamento.trim().isNotEmpty)
         'departamento_entidad = ${_literal(departamento.trim())}',
+      if (ciudad.trim().isNotEmpty)
+        'ciudad_entidad = ${_literal(ciudad.trim())}',
       if (termino.isNotEmpty) '($termino)',
       if (condicion != null) '($condicion)',
       ?modalidad.condicion,

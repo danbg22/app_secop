@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:app_secop/screens/proceso_compartido_screen.dart';
 import 'package:app_secop/screens/sections/procesos_section.dart';
@@ -113,7 +114,10 @@ void main() {
     http.Response respuesta(Iterable<Map<String, dynamic>> filas) =>
         http.Response.bytes(utf8.encode(jsonEncode(filas.toList())), 200);
 
-    setUp(DatosAbiertos.limpiarCache);
+    setUp(() {
+      DatosAbiertos.limpiarCache();
+      SharedPreferences.setMockInitialValues({});
+    });
     tearDown(() => DatosAbiertos.clientePruebas = null);
 
     testWidgets(
@@ -257,7 +261,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       for (final ancho in [1180.0, 360.0]) {
-        tester.view.physicalSize = Size(ancho, 900);
+        tester.view.physicalSize = Size(ancho, 1300);
         await tester.pumpWidget(
           MaterialApp(
             theme: temaCristal(),

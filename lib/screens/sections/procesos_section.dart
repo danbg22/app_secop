@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../widgets/campo_busqueda.dart';
 import '../../services/procesos_secop_service.dart';
@@ -38,6 +41,10 @@ class _ProcesosSectionState extends State<ProcesosSection> {
   FiltroEstadoProceso _estado = FiltroEstadoProceso.todos;
   PeriodoProcesos _periodo = PeriodoProcesos.todo;
   ModalidadProceso _modalidad = ModalidadProceso.todas;
+
+  /// Ubicación de la entidad que publica el proceso (vacío: todo el país).
+  String _departamento = '';
+  String _ciudad = '';
   int _consulta = 0;
   CursorProcesos? _siguiente;
   bool _cargando = true;
@@ -73,7 +80,64 @@ class _ProcesosSectionState extends State<ProcesosSection> {
             .where((v) => v.name == vista['modalidad'])
             .firstOrNull ??
         _modalidad;
+    if (vista['departamento'] case final String d) _departamento = d;
+    if (vista['ciudad'] case final String c) _ciudad = c;
+    _iniciar(vista.containsKey('departamento'));
+  }
+
+  static const _prefUbicacion = 'procesos_ubicacion';
+
+  /// La ubicación escogida se recuerda entre visitas: a quien busca procesos
+  /// en su ciudad no le toca escogerla cada vez.
+  Future<void> _iniciar(bool ubicacionEnVista) async {
+    if (!_enEntidad && !ubicacionEnVista) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final guardada = prefs.getStringList(_prefUbicacion);
+        if (guardada != null &&
+            guardada.length == 2 &&
+            ProcesosSecopService.departamentos.contains(guardada[0])) {
+          _departamento = guardada[0];
+          _ciudad = guardada[1];
+        }
+      } catch (_) {}
+      if (!mounted) return;
+    }
     _cargar(reiniciar: true);
+  }
+
+  Future<void> _recordarUbicacion() async {
+    if (_enEntidad) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_departamento.isEmpty) {
+        await prefs.remove(_prefUbicacion);
+      } else {
+        await prefs.setStringList(_prefUbicacion, [_departamento, _ciudad]);
+      }
+    } catch (_) {}
+  }
+
+  String get _etiquetaUbicacion => _departamento.isEmpty
+      ? 'Todo el país'
+      : _ciudad.isEmpty
+      ? (_departamento == 'Distrito Capital de Bogotá'
+            ? 'Bogotá D.C.'
+            : _departamento)
+      : '$_ciudad, $_departamento';
+
+  Future<void> _escogerUbicacion() async {
+    final r = await showDialog<({String departamento, String ciudad})>(
+      context: context,
+      builder: (_) =>
+          _DialogoUbicacion(departamento: _departamento, ciudad: _ciudad),
+    );
+    if (r == null || !mounted) return;
+    if (r.departamento == _departamento && r.ciudad == _ciudad) return;
+    _departamento = r.departamento;
+    _ciudad = r.ciudad;
+    _recordarUbicacion();
+    _aplicar();
   }
 
   @override
@@ -90,6 +154,8 @@ class _ProcesosSectionState extends State<ProcesosSection> {
       'estado': _estado.name,
       'periodo': _periodo.name,
       'modalidad': _modalidad.name,
+      'departamento': _departamento,
+      'ciudad': _ciudad,
     });
     _cargar(reiniciar: true);
   }
@@ -100,6 +166,9 @@ class _ProcesosSectionState extends State<ProcesosSection> {
     _estado = FiltroEstadoProceso.todos;
     _periodo = PeriodoProcesos.todo;
     _modalidad = ModalidadProceso.todas;
+    _departamento = '';
+    _ciudad = '';
+    _recordarUbicacion();
     _aplicar();
   }
 
@@ -125,7 +194,10 @@ class _ProcesosSectionState extends State<ProcesosSection> {
         modalidad: _modalidad,
         desde: desde,
         nitEntidad: widget.nitEntidad,
-        departamento: widget.departamento,
+        departamento: widget.departamento.isNotEmpty
+            ? widget.departamento
+            : _departamento,
+        ciudad: widget.departamento.isNotEmpty ? '' : _ciudad,
         entidad: widget.nitEntidad.isEmpty ? widget.nombreEntidad ?? '' : '',
       );
       if (!mounted || consulta != _consulta) return;
@@ -402,6 +474,7 @@ class _ProcesosSectionState extends State<ProcesosSection> {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            if (!_enEntidad) _botonUbicacion(),
             _menuFiltro(
               valor: _estado,
               opciones: FiltroEstadoProceso.values,
@@ -452,6 +525,7 @@ class _ProcesosSectionState extends State<ProcesosSection> {
             if (_estado != FiltroEstadoProceso.todos ||
                 _periodo != PeriodoProcesos.todo ||
                 _modalidad != ModalidadProceso.todas ||
+                _departamento.isNotEmpty ||
                 _texto.isNotEmpty)
               TextButton(
                 onPressed: _limpiar,
@@ -462,6 +536,56 @@ class _ProcesosSectionState extends State<ProcesosSection> {
       ],
     ),
   );
+
+  Widget _botonUbicacion() {
+    final activa = _departamento.isNotEmpty;
+    return Tooltip(
+      message: 'Filtrar por ubicación de la entidad',
+      child: InkWell(
+        onTap: _escogerUbicacion,
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 300, minHeight: 42),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: activa ? Cristal.acento.withValues(alpha: 0.14) : null,
+            border: Border.all(
+              color: activa ? Cristal.acentoClaro : Cristal.bordeFuerte,
+            ),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.location_on_outlined,
+                size: 16,
+                color: activa ? Cristal.acentoClaro : Cristal.textoMedio,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  _etiquetaUbicacion,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Cristal.texto,
+                    fontSize: 13,
+                    fontWeight: activa ? FontWeight.w700 : FontWeight.w400,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.expand_more_rounded,
+                size: 16,
+                color: Cristal.textoMedio,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _menuFiltro<T>({
     required T valor,
@@ -693,8 +817,8 @@ class _TarjetaProceso extends StatelessWidget {
                       Icons.payments_outlined,
                       _cop.format(p.precioBase),
                     ),
-                  if (p.departamento.isNotEmpty)
-                    _DatoTarjeta(Icons.location_on_outlined, p.departamento),
+                  if (p.ubicacion.isNotEmpty)
+                    _DatoTarjeta(Icons.location_on_outlined, p.ubicacion),
                 ],
               ),
               const SizedBox(height: 5),
@@ -745,4 +869,124 @@ class _DatoTarjeta extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// Escoge departamento y municipio de la entidad que publica los procesos.
+/// En los dos campos se puede escribir para buscar.
+class _DialogoUbicacion extends StatefulWidget {
+  const _DialogoUbicacion({required this.departamento, required this.ciudad});
+
+  final String departamento;
+  final String ciudad;
+
+  @override
+  State<_DialogoUbicacion> createState() => _DialogoUbicacionState();
+}
+
+class _DialogoUbicacionState extends State<_DialogoUbicacion> {
+  late String _departamento = widget.departamento;
+  late String _ciudad = widget.ciudad;
+  final _campoCiudad = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _campoCiudad.text = _ciudad;
+  }
+
+  @override
+  void dispose() {
+    _campoCiudad.dispose();
+    super.dispose();
+  }
+
+  static String _nombre(String d) =>
+      d == 'Distrito Capital de Bogotá' ? 'Bogotá D.C.' : d;
+
+  void _cambiarDepartamento(String? d) {
+    setState(() {
+      _departamento = d ?? '';
+      _ciudad = '';
+      _campoCiudad.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // AlertDialog mide su contenido; el ancho se fija según la pantalla.
+    final ancho = math.min(400.0, MediaQuery.sizeOf(context).width - 112);
+    return AlertDialog(
+      backgroundColor: Cristal.flotante,
+      title: const Text('Ubicación'),
+      content: SizedBox(
+        width: ancho,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Muestra los procesos que publican las entidades de este lugar.',
+              style: TextStyle(color: Cristal.textoMedio, fontSize: 13.5),
+            ),
+            const SizedBox(height: 18),
+            DropdownMenu<String>(
+              width: ancho,
+              initialSelection: _departamento.isEmpty ? null : _departamento,
+              label: const Text('Departamento'),
+              leadingIcon: const Icon(Icons.map_outlined),
+              enableFilter: true,
+              requestFocusOnTap: true,
+              menuHeight: 320,
+              onSelected: _cambiarDepartamento,
+              dropdownMenuEntries: [
+                for (final d in ProcesosSecopService.departamentos)
+                  DropdownMenuEntry(value: d, label: _nombre(d)),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (_departamento.isEmpty)
+              Text(
+                'Escoge un departamento para ver sus municipios.',
+                style: TextStyle(color: Cristal.textoSuave, fontSize: 12.5),
+              )
+            else if (ProcesosSecopService.municipiosDe(_departamento)
+                case final lista when lista.length > 1)
+              DropdownMenu<String>(
+                key: ValueKey(_departamento),
+                width: ancho,
+                controller: _campoCiudad,
+                initialSelection: lista.contains(_ciudad) ? _ciudad : '',
+                label: const Text('Municipio'),
+                leadingIcon: const Icon(Icons.location_city_outlined),
+                enableFilter: true,
+                requestFocusOnTap: true,
+                menuHeight: 320,
+                onSelected: (c) => setState(() => _ciudad = c ?? ''),
+                dropdownMenuEntries: [
+                  const DropdownMenuEntry(
+                    value: '',
+                    label: 'Todos los municipios',
+                  ),
+                  for (final c in lista) DropdownMenuEntry(value: c, label: c),
+                ],
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () =>
+              Navigator.pop(context, (departamento: '', ciudad: '')),
+          child: const Text('Todo el país'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (
+            departamento: _departamento,
+            ciudad: _ciudad,
+          )),
+          child: const Text('Aplicar'),
+        ),
+      ],
+    );
+  }
 }
