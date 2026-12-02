@@ -165,3 +165,38 @@ body {
   z-index: 1;
 }
 
+
+/* Pantalla de carga mientras arranca la app (recargas y sesiones abiertas). */
+#portada-publica[hidden] {
+  display: none;
+}
+#carga-app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+}
+#carga-app[hidden] {
+  display: none;
+}
+#carga-app .giro {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid #ffffff22;
+  border-top-color: #ffc83d;
+  animation: giro-carga 0.9s linear infinite;
+}
+@keyframes giro-carga {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #carga-app .giro {
+    animation-duration: 2.4s;
+  }
+}

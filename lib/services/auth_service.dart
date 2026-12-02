@@ -813,6 +813,8 @@ class AuthService {
     String? pendingRoleIdOverride,
     List<String>? explicitRolesOverride,
   }) async {
+    // La sesión sigue viva mientras el navegador esté abierto.
+    marcarSesion();
     final cleanEmail = email.trim().toLowerCase();
     final resolvedName = displayName.trim().isNotEmpty
         ? displayName.trim()
@@ -1090,7 +1092,12 @@ class AuthService {
     if (!kIsWeb) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(_kCerrarAlSalir) == true && !hayMarcaDeSesion()) {
+      // Sin preferencia guardada (sesiones de antes de la casilla o cuentas
+      // recién registradas) se aplica lo predeterminado: cerrar al salir.
+      final cerrar = prefs.getBool(_kCerrarAlSalir) ?? true;
+      if (cerrar &&
+          prefs.getBool('isLoggedIn') == true &&
+          !hayMarcaDeSesion()) {
         await signOut();
       }
     } catch (_) {}

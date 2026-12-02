@@ -982,6 +982,12 @@ FORMATO (Markdown)
       return 'No pudimos verificar este navegador ante el servicio de IA (App Check). '
           'Recarga la página e intenta de nuevo.';
     }
+    if (t.contains('prepayment') ||
+        t.contains('credits are depleted') ||
+        t.contains('billing')) {
+      return 'El servicio de IA de Contrata Legal está temporalmente suspendido por saldo; '
+          'ya estamos al tanto. Mientras tanto se muestran los datos del contrato.';
+    }
     if (t.contains('quota') ||
         t.contains('resource_exhausted') ||
         t.contains('429')) {

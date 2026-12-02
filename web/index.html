@@ -34,7 +34,7 @@
   <meta property="og:image:height" content="512">
   <meta name="twitter:card" content="summary">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com https://accounts.google.com https://www.google.com https://www.recaptcha.net https://checkout.wompi.co blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://www.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://us-central1-secop-ia.cloudfunctions.net https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://www.gstatic.com https://fonts.gstatic.com https://fonts.googleapis.com https://www.datos.gov.co https://*.secop.gov.co https://*.colombiacompra.gov.co https://*.funcionpublica.gov.co https://*.wompi.co https://script.google.com https://script.googleusercontent.com https://www.google.com https://www.recaptcha.net; frame-src 'self' blob: https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://www.recaptcha.net https://appleid.apple.com https://checkout.wompi.co https://*.secop.gov.co https://*.colombiacompra.gov.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com https://accounts.google.com https://www.google.com https://www.recaptcha.net https://checkout.wompi.co blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://www.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://us-central1-secop-ia.cloudfunctions.net https://*.googleusercontent.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://www.gstatic.com https://fonts.gstatic.com https://fonts.googleapis.com https://www.datos.gov.co https://*.secop.gov.co https://*.colombiacompra.gov.co https://*.funcionpublica.gov.co https://*.wompi.co https://script.google.com https://script.googleusercontent.com https://www.google.com https://www.recaptcha.net; frame-src 'self' blob: https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://www.recaptcha.net https://appleid.apple.com https://checkout.wompi.co https://*.secop.gov.co https://*.colombiacompra.gov.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -76,6 +76,10 @@
   </script>
 </head>
 <body>
+  <div id="carga-app" role="status" aria-label="Cargando Contrata Legal" hidden>
+    <img src="/icons/Icon-192.png" alt="" width="64" height="64">
+    <span class="giro"></span>
+  </div>
   <main id="portada-publica">
     <header>
       <a class="marca" href="/" aria-label="Contrata Legal, inicio">
@@ -140,8 +144,13 @@
     // internos, sesiones y retornos de pago siguen entrando por el mismo dominio.
     function abrirPlataforma() {
       window.removeEventListener('hashchange', abrirDesdeRuta);
+      // Mientras Flutter carga se muestra solo la marca, no la portada: al
+      // recargar dentro de la app no debe verse la página principal.
+      document.getElementById('portada-publica')?.setAttribute('hidden', '');
+      document.getElementById('carga-app')?.removeAttribute('hidden');
       window.addEventListener('flutter-first-frame', function () {
         document.getElementById('portada-publica')?.remove();
+        document.getElementById('carga-app')?.remove();
       }, { once: true });
       const bootstrap = document.createElement('script');
       bootstrap.src = 'flutter_bootstrap.js';
@@ -159,7 +168,7 @@
       // Quien no marcó "Mantener la sesión iniciada" vuelve a la portada
       // después de cerrar el navegador (la cookie de sesión ya no está).
       if (sesionRecordada &&
-          localStorage.getItem('flutter.cerrarSesionAlSalir') === 'true' &&
+          localStorage.getItem('flutter.cerrarSesionAlSalir') !== 'false' &&
           !document.cookie.split(';').some((c) => c.trim() === 'cl_sesion_activa=1')) {
         sesionRecordada = false;
       }
