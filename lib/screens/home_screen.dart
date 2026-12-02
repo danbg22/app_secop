@@ -39,25 +39,46 @@ class _HomeScreenState extends State<HomeScreen> {
     return CollapsibleSideMenu.obtenerIndicesVisiblesPorRol();
   }
 
+  /// Pestaña "Más" de la barra inferior: abre las secciones que no caben.
+  static const int _indiceMas = -1;
+
+  /// Barra inferior del celular: hasta 5 pestañas. Si hay más secciones,
+  /// quedan 4 fijas (Inicio, Contratos, Procesos y la del rol de trabajo, o
+  /// las siguientes en importancia) y "Más" con las demás.
   List<int> _resolverMobileTabIndices() {
-    final tienePersona = AuthService.hasActiveRole('persona');
-    final tieneJuridico = AuthService.hasActiveRole('equipo_juridico');
-    final tieneLicitante = AuthService.hasActiveRole('empresa_licitante');
-    final tieneSupervision = CollapsibleSideMenu.tieneSupervision;
-    final tabs = <int>[
-      if (tienePersona || (!tieneJuridico && !tieneSupervision)) ...const [
-        0,
-        2,
-        3,
-        4,
-        CollapsibleSideMenu.indiceAlertas,
-        7,
-      ],
-      if (tieneJuridico) 8,
-      if (tieneLicitante) 9,
-      if (tieneSupervision) CollapsibleSideMenu.indiceSupervision,
+    final permitidos = _resolverIndicesPermitidos();
+    if (permitidos.length <= 5) return permitidos;
+    final orden = <int>[
+      0,
+      2,
+      CollapsibleSideMenu.indiceProcesos,
+      ...[
+        8,
+        CollapsibleSideMenu.indiceSupervision,
+        9,
+      ].where(permitidos.contains).take(1),
+      3,
+      4,
+      CollapsibleSideMenu.indiceAlertas,
+      7,
+      ...permitidos,
     ];
-    return tabs;
+    final principales = <int>[];
+    for (final i in orden) {
+      if (permitidos.contains(i) && !principales.contains(i)) {
+        principales.add(i);
+      }
+      if (principales.length == 4) break;
+    }
+    return [...principales, _indiceMas];
+  }
+
+  List<int> _seccionesEnMas() {
+    final fijas = _resolverMobileTabIndices();
+    return [
+      for (final i in _resolverIndicesPermitidos())
+        if (!fijas.contains(i)) i,
+    ];
   }
 
   int _effectiveSelectedIndex() {
@@ -156,6 +177,35 @@ class _HomeScreenState extends State<HomeScreen> {
 
   BottomNavigationBarItem _buildMobileNavItem(int sectionIdx) {
     switch (sectionIdx) {
+      case _indiceMas:
+        final alertasEnMas = _seccionesEnMas().contains(
+          CollapsibleSideMenu.indiceAlertas,
+        );
+        final nuevos = alertasEnMas ? SeguimientoService.totalNuevos : 0;
+        return BottomNavigationBarItem(
+          icon: Badge(
+            isLabelVisible: nuevos > 0,
+            smallSize: 8,
+            child: const Icon(Icons.more_horiz_rounded),
+          ),
+          activeIcon: Icon(Icons.more_horiz_rounded, color: Cristal.dorado),
+          label: 'Más',
+        );
+      case CollapsibleSideMenu.indiceProcesos:
+        return BottomNavigationBarItem(
+          icon: Icon(Icons.pending_actions_outlined),
+          activeIcon: Icon(
+            Icons.pending_actions_rounded,
+            color: Cristal.dorado,
+          ),
+          label: 'Procesos',
+        );
+      case CollapsibleSideMenu.indiceSoporteAdmin:
+        return BottomNavigationBarItem(
+          icon: Icon(Icons.inbox_outlined),
+          activeIcon: Icon(Icons.inbox_rounded, color: Cristal.dorado),
+          label: 'Soporte',
+        );
       case 0:
         return BottomNavigationBarItem(
           icon: Icon(Icons.home_outlined),
@@ -241,7 +291,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _mostrarMenuMovil(int activo) async {
+  Future<void> _mostrarMenuMovil(int activo, {List<int>? soloEstas}) async {
     final opcion = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
@@ -250,9 +300,20 @@ class _HomeScreenState extends State<HomeScreen> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            for (final indice in _resolverIndicesPermitidos())
+            for (final indice in soloEstas ?? _resolverIndicesPermitidos())
               ListTile(
                 leading: Icon(CollapsibleSideMenu.opcionesMenu[indice].icono),
+                trailing:
+                    indice == CollapsibleSideMenu.indiceAlertas &&
+                        SeguimientoService.totalNuevos > 0
+                    ? Badge(
+                        label: Text(
+                          SeguimientoService.totalNuevos > 99
+                              ? '99+'
+                              : '${SeguimientoService.totalNuevos}',
+                        ),
+                      )
+                    : null,
                 title: Text(CollapsibleSideMenu.opcionesMenu[indice].titulo),
                 selected: activo == indice,
                 selectedColor: Cristal.dorado,
@@ -277,7 +338,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final mobileTabs = _resolverMobileTabIndices();
     final int activeBottomIdx = () {
       final found = mobileTabs.indexOf(activeIndex);
-      return found >= 0 ? found : 0;
+      if (found >= 0) return found;
+      final mas = mobileTabs.indexOf(_indiceMas);
+      return mas >= 0 ? mas : 0;
     }();
 
     Widget mainContent;
@@ -345,7 +408,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         bottomNavigationBar:
-            mobileTabs.length >= 2 && mobileTabs.contains(activeIndex)
+            mobileTabs.length >= 2 &&
+                (mobileTabs.contains(activeIndex) ||
+                    mobileTabs.contains(_indiceMas))
             ? DecoratedBox(
                 decoration: BoxDecoration(
                   color: Cristal.vidrioSuave,
@@ -354,7 +419,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: BottomNavigationBar(
                   currentIndex: activeBottomIdx,
                   onTap: (bottomIdx) {
-                    if (bottomIdx >= 0 && bottomIdx < mobileTabs.length) {
+                    if (bottomIdx < 0 || bottomIdx >= mobileTabs.length) {
+                      return;
+                    }
+                    if (mobileTabs[bottomIdx] == _indiceMas) {
+                      _mostrarMenuMovil(
+                        activeIndex,
+                        soloEstas: _seccionesEnMas(),
+                      );
+                    } else {
                       _onItemTapped(mobileTabs[bottomIdx]);
                     }
                   },
