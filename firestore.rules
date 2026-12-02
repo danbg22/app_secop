@@ -375,6 +375,20 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      // Favoritos de la cuenta (contratos y perfiles), para verlos en
+      // cualquier equipo. Cada documento guarda una lista acotada.
+      match /favoritos/{tipo} {
+        allow get: if isOwner(uid) && tipo in ['contratos', 'contratistas'];
+        allow list: if false;
+        allow create, update: if isOwner(uid) &&
+            tipo in ['contratos', 'contratistas'] &&
+            request.resource.data.keys().hasOnly(['items', 'actualizado']) &&
+            request.resource.data.items is list &&
+            request.resource.data.items.size() <= 300 &&
+            request.resource.data.actualizado == request.time;
+        allow delete: if isOwner(uid);
+      }
+
       // Radicados históricos del titular guardados en su perfil.
       match /pqrs_solicitudes/{radicado} {
         allow get, list: if isOwner(uid) || isAdmin();

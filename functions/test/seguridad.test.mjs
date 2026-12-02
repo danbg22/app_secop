@@ -121,3 +121,55 @@ test('las reglas bloquean los accesos indebidos de la auditoría', { skip: !conE
   assert.equal((await pedir('limites_cedula/' + ana.uid, { usuario: ana })).status, 403,
     'los límites de intentos son solo del servidor');
 });
+
+test('los favoritos de la cuenta solo los lee y escribe su dueño', { skip: !conEmuladores }, async () => {
+  if (!getApps().length) initializeApp();
+  const auth = getAuth();
+  const proyecto = process.env.GCLOUD_PROJECT;
+  const raiz = `projects/${proyecto}/databases/(default)/documents`;
+  const base = `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/${raiz}`;
+  const baseAuth = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}`;
+  async function sesion() {
+    const email = `fav-${randomUUID()}@example.com`;
+    const password = 'Pruebas-favoritos-26';
+    const { uid } = await auth.createUser({ email, password, emailVerified: true });
+    const r = await fetch(`${baseAuth}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=local`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    });
+    return { uid, idToken: (await r.json()).idToken };
+  }
+  // Igual que el SDK: lista + marca de tiempo del servidor.
+  const guardar = (usuario, uid, tipo, items, extra = {}) => fetch(`${base}:commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${usuario.idToken}` },
+    body: JSON.stringify({
+      writes: [{
+        update: { name: `${raiz}/usuarios/${uid}/favoritos/${tipo}`, fields: campos({ items, ...extra }) },
+        updateTransforms: [{ fieldPath: 'actualizado', setToServerValue: 'REQUEST_TIME' }],
+      }],
+    }),
+  });
+  const leer = (usuario, uid, tipo) => fetch(`${base}/usuarios/${uid}/favoritos/${tipo}`, {
+    headers: { Authorization: `Bearer ${usuario.idToken}` },
+  });
+
+  const duena = await sesion();
+  const otra = await sesion();
+  const item = JSON.stringify({ id: '123', nombre: 'Perfil' });
+
+  assert.equal((await guardar(duena, duena.uid, 'contratistas', [item])).status, 200,
+    'la dueña guarda sus favoritos');
+  assert.equal((await leer(duena, duena.uid, 'contratistas')).status, 200,
+    'la dueña los lee desde otro equipo');
+  assert.equal((await leer(otra, duena.uid, 'contratistas')).status, 403,
+    'otra cuenta no los lee');
+  assert.equal((await guardar(otra, duena.uid, 'contratistas', [item])).status, 403,
+    'otra cuenta no los escribe');
+  assert.equal((await guardar(duena, duena.uid, 'otros', [item])).status, 403,
+    'solo existen los tipos contratos y contratistas');
+  assert.equal((await guardar(duena, duena.uid, 'contratos', [item], { extra: 'x' })).status, 403,
+    'no se agregan campos ajenos');
+  assert.equal((await guardar(duena, duena.uid, 'contratos', Array(301).fill(item))).status, 403,
+    'la lista está acotada');
+});
