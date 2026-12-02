@@ -232,6 +232,7 @@ class DatosAbiertos {
     Duration? cache,
     bool fresco = false,
     Duration? respaldoTras,
+    bool prioritaria = false,
   }) {
     final clave = uri.toString();
     if (cache != null && !fresco) {
@@ -245,17 +246,21 @@ class DatosAbiertos {
     final pendiente = _enVuelo[clave];
     if (pendiente != null) return pendiente;
 
-    final futuro = _conReintentos(uri, timeout, respaldoTras ?? cobertura).then(
-      (respuesta) {
-        if (cache != null && respuesta.statusCode == 200) {
-          final vence = DateTime.now().add(cache);
-          _cache[clave] = _Entrada(respuesta, vence);
-          _podarCache();
-          _guardar(clave, respuesta, vence);
-        }
-        return respuesta;
-      },
-    );
+    final futuro =
+        _conReintentos(
+          uri,
+          timeout,
+          respaldoTras ?? cobertura,
+          prioritaria: prioritaria,
+        ).then((respuesta) {
+          if (cache != null && respuesta.statusCode == 200) {
+            final vence = DateTime.now().add(cache);
+            _cache[clave] = _Entrada(respuesta, vence);
+            _podarCache();
+            _guardar(clave, respuesta, vence);
+          }
+          return respuesta;
+        });
     _enVuelo[clave] = futuro;
     futuro.whenComplete(() => _enVuelo.remove(clave)).ignore();
     return futuro;
@@ -269,12 +274,14 @@ class DatosAbiertos {
     Duration timeout = const Duration(seconds: 9),
     Duration? cache = ttlPorDefecto,
     bool fresco = false,
+    bool prioritaria = false,
   }) async {
     final respuesta = await obtener(
       uri(dataset, parametros),
       timeout: timeout,
       cache: cache,
       fresco: fresco,
+      prioritaria: prioritaria,
     );
     return decodificar(respuesta);
   }
@@ -352,15 +359,21 @@ class DatosAbiertos {
   static Future<http.Response> _conReintentos(
     Uri uri,
     Duration timeout,
-    Duration respaldo,
-  ) async {
+    Duration respaldo, {
+    bool prioritaria = false,
+  }) async {
     Object? ultimoError;
     for (var intento = 0; intento <= esperas.length; intento++) {
       if (intento > 0) await Future<void>.delayed(esperas[intento - 1]);
       try {
         // El tiempo límite cuenta desde que la petición sale, no mientras
         // espera turno.
-        final respuesta = await _conRespaldo(uri, timeout, respaldo);
+        final respuesta = await _conRespaldo(
+          uri,
+          timeout,
+          respaldo,
+          prioritaria: prioritaria,
+        );
         if (_usarToken && _esTokenRechazado(respuesta)) {
           debugPrint('Datos Abiertos rechazó el token; se sigue sin él.');
           _tokenRechazado = true;
@@ -390,15 +403,16 @@ class DatosAbiertos {
   static Future<http.Response> _conRespaldo(
     Uri uri,
     Duration timeout,
-    Duration tras,
-  ) {
+    Duration tras, {
+    bool prioritaria = false,
+  }) {
     final listo = Completer<http.Response>();
     var pendientes = 0;
     void lanzar() {
       pendientes++;
       // El tiempo límite cuenta desde que la petición sale, no mientras
       // espera turno.
-      _conTurno(() {
+      _conTurno(prioritaria: prioritaria, () {
         final cliente = clientePruebas;
         final destino = _conToken(uri);
         return (cliente != null ? cliente.get(destino) : http.get(destino))
@@ -421,10 +435,20 @@ class DatosAbiertos {
   }
 
   /// Ejecuta [peticion] cuando hay turno (máximo [concurrencia] a la vez).
-  static Future<T> _conTurno<T>(Future<T> Function() peticion) async {
+  /// Una petición [prioritaria] (lo que la persona acaba de pedir, como una
+  /// búsqueda) pasa al frente de la fila en vez de esperar las cargas de
+  /// fondo.
+  static Future<T> _conTurno<T>(
+    Future<T> Function() peticion, {
+    bool prioritaria = false,
+  }) async {
     if (_activas >= concurrencia) {
       final turno = Completer<void>();
-      _turnos.add(turno);
+      if (prioritaria) {
+        _turnos.insert(0, turno);
+      } else {
+        _turnos.add(turno);
+      }
       await turno.future;
     }
     _activas++;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -439,6 +440,16 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
   Map<String, int>? _conteoModalidadesFiltro;
 
   int _contractorsPage = 1;
+
+  /// Texto del buscador de la pestaña Contratistas (nombre o documento).
+  final TextEditingController _buscarContratista = TextEditingController();
+  String _filtroContratistas = '';
+
+  /// Búsqueda del texto directamente en SECOP: en entidades grandes el
+  /// listado completo puede no terminar de cargar.
+  Timer? _esperaBusquedaContratista;
+  Future<ResultadoBusquedaPersonas>? _contratistasPorTexto;
+  String _textoConsultado = '';
   static const int _contractorsPageSize = 8;
 
   String get _claveVista =>
@@ -516,6 +527,8 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
   void dispose() {
     _seleccionReporte.dispose();
     _busquedaController.dispose();
+    _buscarContratista.dispose();
+    _esperaBusquedaContratista?.cancel();
     super.dispose();
   }
 
@@ -4519,22 +4532,40 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
                 final porValor = b.valor.compareTo(a.valor);
                 return porValor != 0 ? porValor : a.nombre.compareTo(b.nombre);
               });
+        final porTexto =
+            _contratistasPorTexto != null &&
+                _filtroContratistas == _textoConsultado
+            ? _contratistasPorTexto
+            : null;
+        if (porTexto != null) {
+          // Lo ya cargado se filtra al instante; lo que encuentra la
+          // consulta por texto se agrega cuando responde.
+          return FutureBuilder<ResultadoBusquedaPersonas>(
+            future: porTexto,
+            builder: (context, buscado) {
+              final unidos = <String, PersonaEncontrada>{
+                for (final p in [
+                  ...personas,
+                  ...?buscado.data?.personas,
+                ])
+                  p.documento.isNotEmpty
+                          ? 'D:${p.documento}'
+                          : 'N:${p.nombre.toUpperCase()}':
+                      p,
+              }.values.toList()
+                ..sort((a, b) => b.valor.compareTo(a.valor));
+              return _tablaContratistas(
+                [for (final p in unidos) _resumenDe(p)],
+                descripcion: 'Historial de proveedores publicado en SECOP I y II para toda la entidad. Selecciona un proveedor para ver su perfil.',
+                cargando:
+                    buscado.connectionState == ConnectionState.waiting,
+                historico: true,
+              );
+            },
+          );
+        }
         final detalle = _tablaContratistas(
-          [
-            for (final persona in personas)
-              _ContractorSummary(
-                name: persona.nombre,
-                document: persona.documento,
-                contractsCount: persona.contratos,
-                totalCop: persona.valor,
-                lastDate: persona.ultimaFecha,
-                mainModality: [
-                  if (persona.fuentes.contains(FuentePersona.secopI)) 'SECOP I',
-                  if (persona.fuentes.contains(FuentePersona.secopII))
-                    'SECOP II',
-                ].join(' y '),
-              ),
-          ],
+          [for (final persona in personas) _resumenDe(persona)],
           descripcion: 'Historial de proveedores publicado en SECOP I y II para toda la entidad. Selecciona un proveedor para ver su perfil.',
           cargando: cargando,
           historico: true,
@@ -4558,6 +4589,67 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
     );
   }
 
+  void _alBuscarContratista(String texto) {
+    setState(() {
+      _filtroContratistas = texto;
+      _contractorsPage = 1;
+    });
+    _esperaBusquedaContratista?.cancel();
+    final nit = Nit.formasNumericas(widget.entity.nit).firstOrNull;
+    if (nit == null || texto.trim().length < 2) {
+      setState(() {
+        _contratistasPorTexto = null;
+        _textoConsultado = '';
+      });
+      return;
+    }
+    _esperaBusquedaContratista = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted || _filtroContratistas != texto) return;
+      setState(() {
+        _textoConsultado = texto;
+        _contratistasPorTexto = ContratistasDeEntidad.buscar(
+          nit,
+          filtro: texto,
+        );
+      });
+    });
+  }
+
+  static _ContractorSummary _resumenDe(PersonaEncontrada persona) =>
+      _ContractorSummary(
+        name: persona.nombre,
+        document: persona.documento,
+        contractsCount: persona.contratos,
+        totalCop: persona.valor,
+        lastDate: persona.ultimaFecha,
+        mainModality: [
+          if (persona.fuentes.contains(FuentePersona.secopI)) 'SECOP I',
+          if (persona.fuentes.contains(FuentePersona.secopII)) 'SECOP II',
+        ].join(' y '),
+      );
+
+  /// Contratistas cuyo nombre contiene todas las palabras buscadas (sin
+  /// tildes ni orden) o cuyo documento contiene los dígitos buscados.
+  List<_ContractorSummary> _filtrarContratistas(
+    List<_ContractorSummary> contratistas,
+  ) {
+    final texto = _filtroContratistas.trim();
+    if (texto.isEmpty) return contratistas;
+    final digitos = texto.replaceAll(RegExp(r'\D'), '');
+    final palabras = _normalizar(texto)
+        .split(RegExp(r'[^A-ZÑ0-9]+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    return [
+      for (final c in contratistas)
+        if ((digitos.length >= 3 &&
+                c.document.replaceAll(RegExp(r'\D'), '').contains(digitos)) ||
+            (palabras.isNotEmpty &&
+                palabras.every(_normalizar(c.name).contains)))
+          c,
+    ];
+  }
+
   Widget _tablaContratistas(
     List<_ContractorSummary> contratistas, {
     required String descripcion,
@@ -4565,6 +4657,9 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
     bool historico = false,
     bool sinConfirmar = false,
   }) {
+    final total = contratistas.length;
+    contratistas = _filtrarContratistas(contratistas);
+    final filtrando = _filtroContratistas.trim().isNotEmpty;
     final totalPages = math.max(
       1,
       (contratistas.length / _contractorsPageSize).ceil(),
@@ -4615,9 +4710,11 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
                     ],
                   ),
                 ),
-                if (!_isMobile)
+                if (!_isMobile && !cargando)
                   Text(
-                    '${_formatIntWithDots(contratistas.length)} contratistas',
+                    filtrando && contratistas.length < total
+                        ? '${_formatIntWithDots(contratistas.length)} de ${_formatIntWithDots(total)} contratistas'
+                        : '${_formatIntWithDots(contratistas.length)} contratistas',
                     style: TextStyle(
                       color: Cristal.acentoClaro,
                       fontSize: 12.5,
@@ -4625,6 +4722,30 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
                     ),
                   ),
               ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 14),
+            child: TextField(
+              controller: _buscarContratista,
+              onChanged: _alBuscarContratista,
+              textInputAction: TextInputAction.search,
+              style: TextStyle(color: Cristal.texto, fontSize: 14),
+              decoration: InputDecoration(
+                hintText: 'Buscar contratista por nombre, cédula o NIT',
+                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                suffixIcon: filtrando
+                    ? IconButton(
+                        tooltip: 'Borrar búsqueda',
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () {
+                          _buscarContratista.clear();
+                          _alBuscarContratista('');
+                        },
+                      )
+                    : null,
+                isDense: true,
+              ),
             ),
           ),
           _responsiveTable(
@@ -4714,6 +4835,8 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
                     child: Text(
                       cargando
                           ? 'Consultando contratistas de la entidad…'
+                          : filtrando && total > 0
+                          ? 'Ningún contratista coincide con "${_filtroContratistas.trim()}". Revisa el nombre o el documento.'
                           : sinConfirmar
                           ? 'No se pudo confirmar el listado de contratistas.'
                           : 'Sin contratistas publicados para este NIT.',
