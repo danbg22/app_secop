@@ -1,13 +1,83 @@
 {
-  "indexes": [],
+  "indexes": [
+    {
+      "collectionGroup": "senales",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "departamento",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fechaFirma",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "senales",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "regla",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fechaFirma",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "senales",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "departamento",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "regla",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fechaFirma",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "senales",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "nitEntidad",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fechaFirma",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
   "fieldOverrides": [
     {
       "collectionGroup": "pqrs_solicitudes",
       "fieldPath": "fecha_creacion",
       "indexes": [
-        { "order": "ASCENDING", "queryScope": "COLLECTION" },
-        { "order": "DESCENDING", "queryScope": "COLLECTION" },
-        { "order": "DESCENDING", "queryScope": "COLLECTION_GROUP" }
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "DESCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "DESCENDING",
+          "queryScope": "COLLECTION_GROUP"
+        }
       ]
     }
   ]

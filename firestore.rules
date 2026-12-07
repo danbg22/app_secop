@@ -298,6 +298,18 @@ service cloud.firestore {
           ((equipoUid == request.auth.uid && isMasterJuridico()) || miembroVigente(equipoUid));
     }
 
+    // Señales de control: las genera la función diaria; las cuentas con
+    // sesión solo las leen.
+    match /senales/{id} {
+      allow get, list: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /senales_estado/{id} {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
     // Credenciales de vigencia, reclamos de prueba e intentos: solo Admin SDK.
     match /accesos_planes/{uid} {
       allow get: if isOwner(uid);

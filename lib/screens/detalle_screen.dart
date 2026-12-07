@@ -83,7 +83,10 @@ class _DetalleContratoScreenState extends State<DetalleContratoScreen> {
     _contratoData = widget.contrato is Map
         ? (widget.contrato as Map).map((k, v) => MapEntry(k.toString(), v))
         : <String, dynamic>{};
-    _selectedTab = widget.initialTab.clamp(0, 2);
+    _selectedTab = widget.initialTab.clamp(
+      0,
+      IaConfig.copilotoVisible ? 2 : 1,
+    );
     _cargarEstadoFavorito();
     _cargarDocumentosCacheados();
     _cargarExpedienteCompletoSecop();
@@ -1277,12 +1280,13 @@ FORMATO (Markdown)
             icon: Icons.insert_drive_file_outlined,
             label: 'Documentos',
           ),
-          tabItem(
-            index: 2,
-            icon: Icons.auto_awesome_outlined,
-            label: 'Copiloto IA',
-            showSparkle: true,
-          ),
+          if (IaConfig.copilotoVisible)
+            tabItem(
+              index: 2,
+              icon: Icons.auto_awesome_outlined,
+              label: 'Copiloto IA',
+              showSparkle: true,
+            ),
         ],
       ),
     );

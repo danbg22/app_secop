@@ -651,7 +651,9 @@ class SecopDocumentIntelligenceService {
       onProgress?.call(
         'Analizando estructura documental con inteligencia artificial...',
       );
-      final aiDocs = await _extraerConGeminiFallback(payloads.first);
+      final aiDocs = IaConfig.copilotoVisible
+          ? await _extraerConGeminiFallback(payloads.first)
+          : const <SecopExtractedDocument>[];
       if (aiDocs.isNotEmpty) {
         await _guardarEnCache(cacheKey, aiDocs);
         return SecopExtractionResult(
@@ -703,7 +705,9 @@ class SecopDocumentIntelligenceService {
 
     var docs = extraerNombresDesdeContenidoSecop(rawCopiedText);
     if (docs.isEmpty && rawCopiedText.trim().length > 30) {
-      docs = await _extraerConGeminiFallback(rawCopiedText);
+      docs = IaConfig.copilotoVisible
+          ? await _extraerConGeminiFallback(rawCopiedText)
+          : const <SecopExtractedDocument>[];
     }
 
     if (docs.isNotEmpty) {

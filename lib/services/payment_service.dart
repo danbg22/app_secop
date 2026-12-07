@@ -1,5 +1,7 @@
 import 'dart:ui' show Color;
 
+import 'ia_config.dart';
+
 /// Catálogo de planes visibles en la plataforma. El servidor fija los
 /// importes que firma para Wompi en functions/planes.mjs.
 abstract final class AdminConfiguracionRolesYPagos {
@@ -40,7 +42,9 @@ abstract final class AdminConfiguracionRolesYPagos {
         'Consulta por nombre, apellido, NIT o cédula en tiempo real',
         'Entidades nacionales y regionales con su presupuesto por dependencia',
         'Perfil de contratistas con su historial en SECOP I y II',
-        'Detalle de cada contrato con sus documentos de SECOP y el Copiloto IA',
+        IaConfig.copilotoVisible
+            ? 'Detalle de cada contrato con sus documentos de SECOP y el Copiloto IA'
+            : 'Detalle de cada contrato con sus documentos de SECOP',
         'Exportación de los resultados de búsqueda',
         'Guardado de contratos y contratistas en Favoritos',
         'Alertas de contratos nuevos de las entidades y contratistas que sigues, guardadas en tu cuenta',

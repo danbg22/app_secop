@@ -25,6 +25,7 @@ import '../widgets/boton_seguir.dart';
 import '../widgets/seleccion_contratos_reporte.dart';
 import 'detalle_screen.dart';
 import 'contratos_contratista_entidad_screen.dart';
+import 'control_interno_panel.dart';
 import 'sections/entidades_section.dart';
 import 'sections/procesos_section.dart';
 import '../tema/cristal.dart';
@@ -365,7 +366,8 @@ class _RegionalBreakdownItem {
 
 class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
   int _selectedTabIndex =
-      0; // 0: Resumen, 1: Contratos, 2: Dependencias, 3: Contratistas
+      0; // 0: Resumen, 1: Contratos, 2: Dependencias, 3: Contratistas,
+  // 4: Procesos, 5: Control interno
   bool _isLoadingLive = true;
   bool _consultaResumenIniciada = false;
   bool _isLoadingContractsPage = false;
@@ -476,7 +478,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
     final vista = widget.restaurarVista
         ? EstadoVista.leer(_claveVista)
         : const {};
-    if (vista['tab'] case final int tab when tab >= 0 && tab <= 4) {
+    if (vista['tab'] case final int tab when tab >= 0 && tab <= 5) {
       _selectedTabIndex = tab;
       String? campo(String clave) => switch (vista[clave]) {
         final String valor => valor,
@@ -2353,6 +2355,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
       'Dependencias',
       'Contratistas',
       'Procesos',
+      'Control interno',
     ];
 
     final tabsRow = Row(
@@ -3805,9 +3808,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
       hoverDuration: Cristal.micro,
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (_) => _contratosDe(item),
-        ),
+        MaterialPageRoute(builder: (_) => _contratosDe(item)),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
@@ -4548,21 +4549,16 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
             future: porTexto,
             builder: (context, buscado) {
               final unidos = <String, PersonaEncontrada>{
-                for (final p in [
-                  ...personas,
-                  ...?buscado.data?.personas,
-                ])
+                for (final p in [...personas, ...?buscado.data?.personas])
                   p.documento.isNotEmpty
                           ? 'D:${p.documento}'
                           : 'N:${p.nombre.toUpperCase()}':
                       p,
-              }.values.toList()
-                ..sort((a, b) => b.valor.compareTo(a.valor));
+              }.values.toList()..sort((a, b) => b.valor.compareTo(a.valor));
               return _tablaContratistas(
                 [for (final p in unidos) _resumenDe(p)],
                 descripcion: 'Historial de proveedores publicado en SECOP I y II para toda la entidad. Selecciona un proveedor para ver sus contratos con la entidad.',
-                cargando:
-                    buscado.connectionState == ConnectionState.waiting,
+                cargando: buscado.connectionState == ConnectionState.waiting,
                 historico: true,
               );
             },
@@ -5217,6 +5213,14 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
       1 => _buildContratosTab(),
       2 => _buildDependenciasTab(),
       3 => _buildContratistasTab(),
+      5 => ControlInternoPanel(
+        key: ValueKey('control-interno-$_selectedRegionalDept'),
+        whereEntidad: (anio) => _buildEntityWhereClause(
+          onlyYear2026: true,
+          includeRegionalFilter: true,
+          forceYear: anio,
+        ),
+      ),
       _ => _buildResumenTab(),
     };
 
@@ -5237,9 +5241,9 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
                 nombre: _nombreEntidad,
               ),
             _buildProfileTabsBar(),
-            if (!enProcesos && _selectedTabIndex != 3)
+            if (!enProcesos && _selectedTabIndex != 3 && _selectedTabIndex != 5)
               _buildBarraExploracion()
-            else if (enProcesos && _tieneRegionales)
+            else if ((enProcesos || _selectedTabIndex == 5) && _tieneRegionales)
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(

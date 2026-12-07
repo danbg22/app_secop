@@ -11,10 +11,11 @@ import '../gestion_contractual/estilo_contractual.dart';
 import '../perfil_contratista_screen.dart';
 import '../perfil_entidad_screen.dart';
 import 'entidades_section.dart';
+import 'senales_mosaico.dart';
 
-/// Contratos nuevos en SECOP II de las entidades y contratistas que la
-/// persona sigue. Se revisan al abrir la app (sin servidor): lo seguido
-/// está en su cuenta y se cuenta en Datos Abiertos.
+/// Alertas en dos vistas: las señales de control que la revisión diaria
+/// encuentra en todo el país, y los contratos nuevos de las entidades y
+/// contratistas que la persona sigue (estos se revisan al abrir la app).
 class AlertasSection extends StatefulWidget {
   const AlertasSection({super.key, required this.onIrASeccion});
 
@@ -26,6 +27,9 @@ class AlertasSection extends StatefulWidget {
 }
 
 class _AlertasSectionState extends State<AlertasSection> {
+  /// 0: señales de control; 1: seguimiento.
+  int _vista = 0;
+
   @override
   void initState() {
     super.initState();
@@ -56,7 +60,7 @@ class _AlertasSectionState extends State<AlertasSection> {
             ),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1000),
+                constraints: const BoxConstraints(maxWidth: 1120),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -78,15 +82,16 @@ class _AlertasSectionState extends State<AlertasSection> {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              Text(
-                                'Contratos nuevos en SECOP II de las entidades y los contratistas que sigues. '
-                                'Se revisan cada vez que abres la app; SECOP II publica con hasta un día de retraso.',
-                                style: EstiloContractual.subtitulo,
-                              ),
+                              if (_vista == 1)
+                                Text(
+                                  'Contratos nuevos en SECOP II de las entidades y los contratistas que sigues. '
+                                  'Se revisan cada vez que abres la app; SECOP II publica con hasta un día de retraso.',
+                                  style: EstiloContractual.subtitulo,
+                                ),
                             ],
                           ),
                         ),
-                        if (seguidos.isNotEmpty)
+                        if (_vista == 1 && seguidos.isNotEmpty)
                           OutlinedButton.icon(
                             onPressed: SeguimientoService.revisando
                                 ? null
@@ -110,8 +115,47 @@ class _AlertasSectionState extends State<AlertasSection> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 22),
-                    if (seguidos.isEmpty)
+                    const SizedBox(height: 14),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: SegmentedButton<int>(
+                        segments: [
+                          ButtonSegment(
+                            value: 0,
+                            icon: const Icon(Icons.grid_view_rounded, size: 18),
+                            label: Text(
+                              mobile ? 'Señales' : 'Señales de control',
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: 1,
+                            icon: const Icon(
+                              Icons.notifications_none_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              seguidos.isEmpty
+                                  ? 'Seguimiento'
+                                  : 'Seguimiento (${seguidos.length})',
+                            ),
+                          ),
+                        ],
+                        selected: {_vista},
+                        showSelectedIcon: false,
+                        onSelectionChanged: (v) =>
+                            setState(() => _vista = v.first),
+                        style: SegmentedButton.styleFrom(
+                          foregroundColor: Cristal.textoMedio,
+                          selectedForegroundColor: Cristal.texto,
+                          selectedBackgroundColor: Cristal.acentoVidrio,
+                          side: BorderSide(color: Cristal.borde),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    if (_vista == 0)
+                      const SenalesMosaico()
+                    else if (seguidos.isEmpty)
                       _SinSeguidos(onIrASeccion: widget.onIrASeccion)
                     else
                       for (final s in seguidos) ...[

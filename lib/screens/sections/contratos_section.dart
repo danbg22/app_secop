@@ -2,14 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../widgets/campo_busqueda.dart';
 import '../../data/colombia_secop_catalog.dart';
 import '../../data/colombia_entities_database.dart';
 import '../../utils/nit.dart';
 import '../../services/consulta_natural_contratos.dart';
-import '../../services/favorites_service.dart';
 import '../../services/security_service.dart';
 import '../../utils/anios_secop.dart';
 import '../../utils/app_scroll_behavior.dart';
@@ -142,7 +140,6 @@ class _ContratosSectionState extends State<ContratosSection> {
   /// contratos, que sería falso.
   bool _consultaFallida = false;
   List<ContractRecord> _secopContracts = [];
-  Set<String> _favoriteIds = {};
 
   final _seleccionReporte = SeleccionContratosReporte();
 
@@ -572,7 +569,6 @@ class _ContratosSectionState extends State<ContratosSection> {
     super.initState();
     _seleccionReporte.addListener(_actualizarSeleccion);
     _secopContracts = _buildContractsFromRawList(_verifiedInitialSecopRaw);
-    _loadFavorites();
     _fetchLiveSecopContracts(silent: true);
   }
 
@@ -1037,36 +1033,6 @@ class _ContratosSectionState extends State<ContratosSection> {
       (color: Cristal.verde, bg: Cristal.verdeVidrio, icon: Icons.eco),
     ];
     return fallbackPalette[index % fallbackPalette.length];
-  }
-
-  Future<void> _loadFavorites() async {
-    final ids = await FavoritesService.idsContratos();
-    if (mounted) {
-      setState(() => _favoriteIds = ids);
-    }
-  }
-
-  Future<void> _toggleFavorite(ContractRecord record) async {
-    final map = record.toSecopMap();
-    final contractId = FavoritesService.idContrato(map);
-    final guardado = await FavoritesService.alternarContrato(map);
-    if (guardado) {
-      _favoriteIds.add(contractId);
-    } else {
-      _favoriteIds.remove(contractId);
-    }
-    if (!mounted) return;
-    setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          guardado
-              ? 'Contrato guardado en Favoritos ⭐'
-              : 'Contrato eliminado de Favoritos',
-        ),
-        duration: const Duration(seconds: 2),
-      ),
-    );
   }
 
   String _normalizar(String texto) {
@@ -2256,7 +2222,7 @@ class _ContratosSectionState extends State<ContratosSection> {
       MaterialPageRoute(
         builder: (_) => DetalleContratoScreen(contrato: contract.toSecopMap()),
       ),
-    ).then((_) => _loadFavorites());
+    );
   }
 
   void _openContractorProfile(ContractRecord contract) {
@@ -2275,272 +2241,6 @@ class _ContratosSectionState extends State<ContratosSection> {
           documentoProveedor: docProveedor,
           nit: docProveedor,
         ),
-      ),
-    );
-  }
-
-  void _showQuickViewModal(ContractRecord contract) {
-    final map = contract.toSecopMap();
-    final contractId = FavoritesService.idContrato(map);
-    final isFav = _favoriteIds.contains(contractId);
-    final secopUrl =
-        (map['urlproceso'] is Map
-            ? map['urlproceso']['url']?.toString()
-            : null) ??
-        'https://community.secop.gov.co/Public/Tendering/ContractNoticeManagement/Index';
-    final analisis = ContractFinancialAnalysis.fromContract(
-      contract.rawSecopJson,
-    );
-
-    mostrarDialogoCristal<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: Cristal.bordeFuerte),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: contract.iconBg,
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      child: Icon(contract.icon, color: contract.color),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${contract.processCode} · ${contract.location}',
-                            style: TextStyle(
-                              color: Cristal.textoSuave,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            contract.entity,
-                            style: TextStyle(
-                              color: Cristal.texto,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: isFav
-                          ? 'Quitar de Favoritos'
-                          : 'Guardar en Favoritos',
-                      onPressed: () {
-                        Navigator.pop(dialogContext);
-                        _toggleFavorite(contract);
-                      },
-                      icon: Icon(
-                        isFav ? Icons.star_rounded : Icons.star_border_rounded,
-                        color: isFav ? Cristal.ambar : Cristal.texto,
-                        size: 26,
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      icon: const Icon(Icons.close, size: 20),
-                    ),
-                  ],
-                ),
-                const Divider(height: 24),
-                Text(
-                  contract.title.replaceAll('\n', ' '),
-                  style: TextStyle(
-                    color: Cristal.texto,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 12,
-                  children: [
-                    _quickInfoTile(
-                      'Valor total del contrato',
-                      contract.valueFormatted,
-                    ),
-                    if (analisis.tienePlazo && analisis.valorTotal > 0)
-                      _quickInfoTile(
-                        analisis.esMenorAUnMes
-                            ? 'Pago por ${analisis.plazoDias} días'
-                            : 'Valor mensual estimado a recibir',
-                        analisis.esMenorAUnMes
-                            ? ContractFinancialAnalysis.formatCop(
-                                analisis.valorTotal,
-                              )
-                            : '${ContractFinancialAnalysis.formatCop(analisis.valorMensualEstimado)} / mes',
-                        caption:
-                            '(Valor total ÷ ${analisis.plazoDias} días) × 30 días',
-                        highlight: true,
-                      ),
-                    if (analisis.tienePlazo)
-                      _quickInfoTile(
-                        'Plazo (base 30 días = 1 mes)',
-                        '${analisis.plazoDias} días · ${analisis.mesesDecimalTexto}',
-                        caption: analisis.mesesDesglosadosTexto,
-                      ),
-                    _quickInfoTile('Estado', contract.status),
-                    _quickInfoTile(
-                      contract.dependencia != null
-                          ? 'Dependencia'
-                          : 'Sector (estimado)',
-                      contract.dependenciaVisible,
-                    ),
-                    _quickInfoTile('Modalidad', contract.modality),
-                    _quickInfoTile(
-                      'Vigencia de ejecución',
-                      '${contract.startDate} → ${contract.endDate}',
-                    ),
-                    _quickInfoTile('Ubicación', contract.location),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                InkWell(
-                  hoverDuration: Cristal.micro,
-                  onTap: () {
-                    Navigator.pop(dialogContext);
-                    _openContractorProfile(contract);
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Cristal.vidrioSuave,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Cristal.borde),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.person_search_outlined,
-                          color: Cristal.acentoClaro,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                contract.contractor,
-                                style: TextStyle(
-                                  color: Cristal.texto,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              Text(
-                                '${contract.contractorId} · Clic para auditar historial SECOP + SIGEP',
-                                style: TextStyle(
-                                  color: Cristal.acentoClaro,
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Icons.open_in_new,
-                          size: 16,
-                          color: Cristal.acentoClaro,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final uri = Uri.parse(secopUrl);
-                        await launchUrl(
-                          uri,
-                          mode: LaunchMode.externalApplication,
-                        );
-                      },
-                      icon: const Icon(Icons.open_in_browser, size: 16),
-                      label: const Text('Ver en SECOP II'),
-                    ),
-                    const SizedBox(width: 10),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(dialogContext);
-                        _openContractDetail(contract);
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Cristal.acento,
-                        foregroundColor: Cristal.blanco,
-                      ),
-                      icon: const Icon(Icons.auto_awesome, size: 16),
-                      label: const Text('Ver expediente y Copiloto IA ✨'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _quickInfoTile(
-    String label,
-    String value, {
-    String? caption,
-    bool highlight = false,
-  }) {
-    return SizedBox(
-      width: 230,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(color: Cristal.textoSuave, fontSize: 11),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: TextStyle(
-              color: highlight ? Cristal.acentoClaro : Cristal.texto,
-              fontSize: highlight ? 14 : 13,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          if (caption != null && caption.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(
-              caption,
-              style: TextStyle(color: Cristal.textoTenue, fontSize: 10.5),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -5006,29 +4706,6 @@ class _ContratosSectionState extends State<ContratosSection> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
-                Tooltip(
-                  message: 'Vista rápida del contrato',
-                  child: InkWell(
-                    hoverDuration: Cristal.micro,
-                    onTap: () => _showQuickViewModal(contract),
-                    borderRadius: BorderRadius.circular(6),
-                    child: Container(
-                      width: 30,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: Cristal.vidrioSuave,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: Cristal.borde),
-                      ),
-                      child: Icon(
-                        Icons.visibility_outlined,
-                        size: 16,
-                        color: Cristal.texto,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
                 Flexible(
                   child: Tooltip(
                     message: 'Ver detalle',

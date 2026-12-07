@@ -173,3 +173,36 @@ test('los favoritos de la cuenta solo los lee y escribe su dueño', { skip: !con
   assert.equal((await guardar(duena, duena.uid, 'contratos', Array(301).fill(item))).status, 403,
     'la lista está acotada');
 });
+
+test('las señales de control solo se leen con sesión y nadie las escribe', { skip: !conEmuladores }, async () => {
+  if (!getApps().length) initializeApp();
+  const db = getFirestore();
+  const auth = getAuth();
+  const base = `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/${process.env.GCLOUD_PROJECT}/databases/(default)/documents`;
+  const baseAuth = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}`;
+  const email = `senales-${randomUUID()}@example.com`;
+  const password = 'Pruebas-senales-26';
+  await auth.createUser({ email, password, emailVerified: true });
+  const r = await fetch(`${baseAuth}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=local`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
+  });
+  const { idToken } = await r.json();
+  const con = { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' };
+
+  await db.doc('senales/prueba_1').set({ regla: 'pagos_mayores', departamento: 'Cesar' });
+  await db.doc('senales_estado/actual').set({ nuevas: 1 });
+
+  assert.equal((await fetch(`${base}/senales/prueba_1`, { headers: con })).status, 200,
+    'con sesión se lee una señal');
+  assert.equal((await fetch(`${base}/senales`, { headers: con })).status, 200,
+    'con sesión se listan');
+  assert.equal((await fetch(`${base}/senales_estado/actual`, { headers: con })).status, 200,
+    'con sesión se lee la última actualización');
+  assert.equal((await fetch(`${base}/senales/prueba_1`)).status, 403, 'sin sesión no se leen');
+  assert.equal((await fetch(`${base}/senales?documentId=prueba_2`, {
+    method: 'POST', headers: con, body: JSON.stringify({ fields: campos({ regla: 'x' }) }),
+  })).status, 403, 'nadie crea señales desde la app');
+  assert.equal((await fetch(`${base}/senales/prueba_1`, { method: 'DELETE', headers: con })).status, 403,
+    'nadie las borra desde la app');
+});

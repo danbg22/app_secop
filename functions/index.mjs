@@ -12,6 +12,7 @@ import {
 
 import { huellaCedula, registrarIntentoCedula, vincularCedula } from './identidad.mjs';
 import { renovaciones } from './renovaciones.mjs';
+import { senales } from './senales.mjs';
 
 initializeApp();
 const db = getFirestore();
@@ -411,4 +412,18 @@ export const eventosWompi = onRequest({ ...opciones, secrets: [eventos, privada]
     }
   }
   return res.sendStatus(200);
+});
+
+// Señales de control: cada día revisa los contratos de los últimos 60 días
+// y guarda los casos para revisar en `senales` (sección Alertas y pestaña
+// Control interno de cada entidad).
+export const generarSenales = onSchedule({
+  region: 'us-central1',
+  schedule: 'every day 05:30',
+  timeZone: 'America/Bogota',
+  timeoutSeconds: 540,
+  memory: '512MiB',
+}, async () => {
+  const r = await senales({ db }).ejecutar();
+  console.log('Señales generadas', JSON.stringify(r));
 });
