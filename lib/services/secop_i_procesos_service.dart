@@ -16,6 +16,7 @@ class EntidadSecopI {
     required this.valorEstimado,
     required this.desde,
     required this.hasta,
+    this.nombreDeSecopI = false,
   });
 
   final String nombre;
@@ -26,6 +27,11 @@ class EntidadSecopI {
   final double valorEstimado;
   final String desde;
   final String hasta;
+
+  /// [nombre] es el que figura en SECOP I (viene de una búsqueda): sus
+  /// procesos se filtran también por nombre, porque hay entidades
+  /// registradas con el NIT de otra.
+  final bool nombreDeSecopI;
 
   String get periodo => desde == hasta ? desde : '$desde – $hasta';
 
@@ -41,6 +47,7 @@ class EntidadSecopI {
       valorEstimado: double.tryParse(v('valor')) ?? 0,
       desde: v('desde'),
       hasta: v('hasta'),
+      nombreDeSecopI: true,
     );
   }
 }
@@ -188,7 +195,11 @@ class SecopIProcesosService {
           'fecha_de_firma_del_contrato,ruta_proceso_en_secop_i',
       r'$where': formas.isEmpty
           ? 'nombre_entidad = ${_literal(entidad.nombre)}'
-          : 'nit_de_la_entidad in (${formas.map(_literal).join(',')})',
+          : [
+              'nit_de_la_entidad in (${formas.map(_literal).join(',')})',
+              if (entidad.nombreDeSecopI)
+                'nombre_entidad = ${_literal(entidad.nombre)}',
+            ].join(' AND '),
       r'$order': 'fecha_de_cargue_en_el_secop DESC, :id DESC',
       r'$limit': '$limite',
     }, timeout: const Duration(seconds: 15));

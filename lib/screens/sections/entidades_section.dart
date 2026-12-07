@@ -1251,6 +1251,12 @@ class _EntidadesSectionStatefulState extends State<_EntidadesSectionStateful> {
     final texto = exacta == null && nitEscrito.isEmpty
         ? BusquedaPersonas.textoCompleto(tokens)
         : '';
+    // En SECOP II muchas alcaldías figuran como "MUNICIPIO DE ..." y las
+    // gobernaciones como "DEPARTAMENTO DE ...": se busca también así.
+    const sinonimos = {'ALCALDIA': 'MUNICIPIO', 'GOBERNACION': 'DEPARTAMENTO'};
+    final alternos = texto.isNotEmpty && tokens.any(sinonimos.containsKey)
+        ? [for (final t in tokens) sinonimos[t] ?? t]
+        : const <String>[];
     Future<List<dynamic>> consultar(bool soloVigencia) async {
       final consultas = [
         if (texto.isNotEmpty)
@@ -1259,6 +1265,13 @@ class _EntidadesSectionStatefulState extends State<_EntidadesSectionStateful> {
             soloVigencia: soloVigencia,
             limite: 500,
             textoCompleto: texto,
+          ),
+        if (alternos.isNotEmpty)
+          _consultarAgregadoEntidades(
+            BusquedaPersonas.whereTodasLasPalabras('nombre_entidad', alternos),
+            soloVigencia: soloVigencia,
+            limite: 500,
+            textoCompleto: BusquedaPersonas.textoCompleto(alternos),
           ),
         if (nitsCatalogo.isNotEmpty)
           _consultarAgregadoEntidades(
