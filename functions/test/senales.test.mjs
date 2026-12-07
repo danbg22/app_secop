@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   REGLAS, diasEntre, documentoValido, enLeyDeGarantias, esEntidadPublica, idDoc,
+  inicioCobertura, mesAnterior, rangoMes,
 } from '../senales.mjs';
 
 test('diasEntre cuenta días calendario e ignora la hora', () => {
@@ -53,4 +54,16 @@ test('inicio antes de la firma descarta años mal digitados', () => {
 test('cada regla tiene un id único', () => {
   const ids = REGLAS.map((r) => r.id);
   assert.equal(new Set(ids).size, ids.length);
+});
+
+test('la cobertura son el año en curso y los cuatro anteriores', () => {
+  assert.equal(inicioCobertura(Date.parse('2026-12-07T10:00:00Z')), '2022-01-01');
+  assert.equal(inicioCobertura(Date.parse('2027-01-02T10:00:00Z')), '2023-01-01');
+});
+
+test('los meses se recorren hacia atrás con sus días', () => {
+  assert.equal(mesAnterior('2026-03'), '2026-02');
+  assert.equal(mesAnterior('2026-01'), '2025-12');
+  assert.deepEqual(rangoMes('2024-02'), { desde: '2024-02-01', hasta: '2024-02-29' });
+  assert.deepEqual(rangoMes('2026-12'), { desde: '2026-12-01', hasta: '2026-12-31' });
 });

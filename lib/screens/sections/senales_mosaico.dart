@@ -2,19 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/senales_control.dart';
+import '../../services/datos_abiertos.dart';
 import '../../services/procesos_secop_service.dart';
 import '../../services/senales_service.dart';
 import '../../tema/cristal.dart';
+import '../../utils/anios_secop.dart';
 import '../detalle_screen.dart';
 import '../gestion_contractual/estilo_contractual.dart';
 
 final _miles = NumberFormat.decimalPattern('es_CO');
+final _millones = NumberFormat('#,##0.#', 'es_CO');
 
 /// "$ 48,5 M" para millones; el valor completo por debajo.
 String _pesos(num v) {
   if (v.abs() >= 1000000) {
-    final m = (v / 1000000).toStringAsFixed(1).replaceAll('.', ',');
-    return '\$ ${m.endsWith(',0') ? m.substring(0, m.length - 2) : m} M';
+    return '\$ ${_millones.format(v / 1000000)} M';
   }
   return _pesosCompletos(v);
 }
@@ -64,6 +66,9 @@ class SenalesMosaico extends StatefulWidget {
 class _SenalesMosaicoState extends State<SenalesMosaico> {
   String? _departamento;
   String? _regla;
+
+  /// Año de firma; null: los cinco años.
+  int? _anio;
   final List<SenalDetectada> _senales = [];
   PaginaSenales? _ultima;
   bool _cargando = false;
@@ -95,6 +100,7 @@ class _SenalesMosaicoState extends State<SenalesMosaico> {
       final p = await SenalesService.pagina(
         departamento: _departamento,
         regla: _regla,
+        anio: _anio,
         despues: _ultima?.ultimo,
       );
       if (!mounted) return;
@@ -113,10 +119,11 @@ class _SenalesMosaicoState extends State<SenalesMosaico> {
     }
   }
 
-  void _filtrar({String? departamento, String? regla}) {
+  void _filtrar({String? departamento, String? regla, int? anio}) {
     setState(() {
       _departamento = departamento;
       _regla = regla;
+      _anio = anio;
     });
     _cargar(reiniciar: true);
   }
@@ -127,9 +134,9 @@ class _SenalesMosaicoState extends State<SenalesMosaico> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Casos de contratos firmados en los últimos dos meses que conviene '
-          'revisar. No son conclusiones: cada tarjeta dice qué se observó y '
-          'qué norma contrastar.',
+          'Casos de contratos firmados desde ${AniosSecop.actual - 4} que '
+          'conviene revisar. No son conclusiones: cada tarjeta dice qué se '
+          'observó y qué norma contrastar.',
           style: EstiloContractual.subtitulo,
         ),
         const SizedBox(height: 16),
@@ -140,7 +147,8 @@ class _SenalesMosaicoState extends State<SenalesMosaico> {
           children: [
             _SelectorDepartamento(
               valor: _departamento,
-              onCambio: (d) => _filtrar(departamento: d, regla: _regla),
+              onCambio: (d) =>
+                  _filtrar(departamento: d, regla: _regla, anio: _anio),
             ),
             if (_revision != null)
               Row(
@@ -161,9 +169,16 @@ class _SenalesMosaicoState extends State<SenalesMosaico> {
           ],
         ),
         const SizedBox(height: 14),
+        _SelectorAnio(
+          valor: _anio,
+          onElegir: (a) =>
+              _filtrar(departamento: _departamento, regla: _regla, anio: a),
+        ),
+        const SizedBox(height: 10),
         _Leyenda(
           seleccionada: _regla,
-          onElegir: (r) => _filtrar(departamento: _departamento, regla: r),
+          onElegir: (r) =>
+              _filtrar(departamento: _departamento, regla: r, anio: _anio),
         ),
         const SizedBox(height: 20),
         if (_error != null)
@@ -181,7 +196,7 @@ class _SenalesMosaicoState extends State<SenalesMosaico> {
         else if (_senales.isEmpty)
           _Aviso(
             icono: Icons.verified_outlined,
-            titulo: _departamento == null && _regla == null
+            titulo: _departamento == null && _regla == null && _anio == null
                 ? 'Todavía no hay señales. La revisión corre cada mañana.'
                 : 'No hay señales con estos filtros.',
           )
@@ -255,6 +270,44 @@ class _SelectorDepartamento extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Años de firma: los cinco de la cobertura.
+class _SelectorAnio extends StatelessWidget {
+  const _SelectorAnio({required this.valor, required this.onElegir});
+
+  final int? valor;
+  final ValueChanged<int?> onElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String texto, int? anio) {
+      final activo = valor == anio;
+      return ChoiceChip(
+        label: Text(texto),
+        selected: activo,
+        showCheckmark: false,
+        labelStyle: TextStyle(
+          color: Cristal.texto,
+          fontWeight: activo ? FontWeight.w800 : FontWeight.w600,
+        ),
+        selectedColor: Cristal.acentoVidrio,
+        backgroundColor: Cristal.vidrio,
+        side: BorderSide(color: activo ? Cristal.acentoBorde : Cristal.borde),
+        shape: const StadiumBorder(),
+        onSelected: (_) => onElegir(anio),
+      );
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        chip('Todos los años', null),
+        for (final a in AniosSecop.disponibles.take(5)) chip('$a', a),
+      ],
     );
   }
 }
@@ -414,7 +467,13 @@ class TarjetaSenal extends StatelessWidget {
         final n = d['cantidad'];
         return '$n contratos el mismo día por ${_pesos(senal.valor)} en total';
       case 'ley_garantias':
-        return senal.modalidad.isEmpty ? null : senal.modalidad;
+        final n = d['cantidad'];
+        final desde = _diaDe(d['desde']);
+        final hasta = _diaDe(d['hasta']);
+        final periodo = desde == null || hasta == null
+            ? ''
+            : ' entre el ${_fecha(desde)} y el ${_fecha(hasta)}';
+        return '$n ${n == 1 ? 'contrato directo' : 'contratos directos'}$periodo por ${_pesos(senal.valor)}';
     }
     return null;
   }
@@ -606,12 +665,86 @@ class _DetalleSenal extends StatelessWidget {
     );
   }
 
+  Widget _fila(BuildContext context, Map<String, dynamic> f) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Material(
+      color: Cristal.vidrio,
+      borderRadius: BorderRadius.circular(Cristal.radioCampo),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Cristal.radioCampo),
+        onTap: () => _verContrato(context, f),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${f['referencia_del_contrato'] ?? f['id_contrato'] ?? ''}',
+                      style: TextStyle(
+                        color: Cristal.texto,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${f['objeto_del_contrato'] ?? f['descripcion_del_proceso'] ?? ''}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Cristal.textoMedio,
+                        fontSize: 12.5,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      _pesosCompletos(
+                        num.tryParse('${f['valor_del_contrato'] ?? 0}') ?? 0,
+                      ),
+                      style: TextStyle(
+                        color: Cristal.textoCuerpo,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Ver detalle',
+                style: TextStyle(
+                  color: Cristal.acento,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: Cristal.acento),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final tono = Cristal.brillante(tipo?.color ?? Cristal.textoMedio);
+    final consulta = senal.detalle['consulta'];
     final filas = senal.contratos.isNotEmpty
         ? senal.contratos
         : [if (senal.contrato != null) senal.contrato!];
+    final porConsultar = consulta is String && consulta.isNotEmpty
+        ? DatosAbiertos.filas('jbjy-vk9h', {
+            r'$where': consulta,
+            r'$order': 'valor_del_contrato DESC',
+            r'$limit': '100',
+          })
+        : null;
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -698,82 +831,35 @@ class _DetalleSenal extends StatelessWidget {
                 ),
               const SizedBox(height: 14),
               Text(
-                filas.length == 1 ? 'Contrato' : 'Contratos',
+                filas.length == 1 && porConsultar == null
+                    ? 'Contrato'
+                    : 'Contratos',
                 style: EstiloContractual.seccion,
               ),
               const SizedBox(height: 8),
-              for (final f in filas)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Material(
-                    color: Cristal.vidrio,
-                    borderRadius: BorderRadius.circular(Cristal.radioCampo),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(Cristal.radioCampo),
-                      onTap: () => _verContrato(context, f),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${f['referencia_del_contrato'] ?? f['id_contrato'] ?? ''}',
-                                    style: TextStyle(
-                                      color: Cristal.texto,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    '${f['objeto_del_contrato'] ?? f['descripcion_del_proceso'] ?? ''}',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Cristal.textoMedio,
-                                      fontSize: 12.5,
-                                      height: 1.35,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    _pesosCompletos(
-                                      num.tryParse(
-                                            '${f['valor_del_contrato'] ?? 0}',
-                                          ) ??
-                                          0,
-                                    ),
-                                    style: TextStyle(
-                                      color: Cristal.textoCuerpo,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Ver detalle',
-                              style: TextStyle(
-                                color: Cristal.acento,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              color: Cristal.acento,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              if (porConsultar != null)
+                FutureBuilder<List<Map<String, dynamic>>>(
+                  future: porConsultar,
+                  builder: (context, r) {
+                    if (r.hasError) {
+                      return Text(
+                        'No se pudieron cargar los contratos. Vuelve a intentarlo.',
+                        style: TextStyle(color: Cristal.textoMedio),
+                      );
+                    }
+                    if (!r.hasData) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    return Column(
+                      children: [for (final f in r.data!) _fila(context, f)],
+                    );
+                  },
+                )
+              else
+                for (final f in filas) _fila(context, f),
             ],
           ),
         ),

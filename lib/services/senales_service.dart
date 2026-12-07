@@ -120,6 +120,7 @@ class SenalesService {
     String? departamento,
     String? regla,
     String? nitEntidad,
+    int? anio,
     DocumentSnapshot<Map<String, dynamic>>? despues,
     int limite = tamanoPagina,
   }) async {
@@ -130,7 +131,8 @@ class SenalesService {
             (s) =>
                 (departamento == null || s.departamento == departamento) &&
                 (regla == null || s.regla == regla) &&
-                (nitEntidad == null || s.nitEntidad == nitEntidad),
+                (nitEntidad == null || s.nitEntidad == nitEntidad) &&
+                (anio == null || s.diaFirma?.year == anio),
           )
           .toList();
       return PaginaSenales(filtradas, null, hayMas: false);
@@ -141,6 +143,17 @@ class SenalesService {
       q = q.where('departamento', isEqualTo: departamento);
     }
     if (regla != null) q = q.where('regla', isEqualTo: regla);
+    if (anio != null) {
+      q = q
+          .where(
+            'fechaFirma',
+            isGreaterThanOrEqualTo: Timestamp.fromDate(DateTime.utc(anio)),
+          )
+          .where(
+            'fechaFirma',
+            isLessThan: Timestamp.fromDate(DateTime.utc(anio + 1)),
+          );
+    }
     q = q.orderBy('fechaFirma', descending: true);
     if (despues != null) q = q.startAfterDocument(despues);
     final r = await q.limit(limite).get();

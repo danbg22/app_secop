@@ -106,14 +106,15 @@ final _indicadores = <_Indicador>[
     condicion: "(upper(nombre_supervisor) like '%NO DEFINID%' OR nombre_supervisor IS NULL)",
   ),
   const _Indicador(
-    id: 'vencidos',
-    titulo: 'Vencidos sin cerrar',
+    id: 'sin_cierre',
+    titulo: 'Sin acta de cierre',
     explicacion:
-        'Terminaron hace más de 90 días y siguen en ejecución o modificados. '
-        'Conviene revisar su liquidación o actualizar su estado.',
-    norma: 'Ley 1150 de 2007, art. 11 · Ley 80 de 1993, art. 60',
+        'Contratos cuyo plazo ya terminó y no figuran cerrados: siguen en '
+        'ejecución, modificados o terminados sin el acta de cierre o '
+        'liquidación.',
+    norma: 'Ley 80 de 1993, art. 60 · Ley 1150 de 2007, art. 11 · Decreto 1082 de 2015, art. 2.2.1.1.2.4.3',
     color: Color(0xFFFFB224),
-    icono: Icons.hourglass_bottom_rounded,
+    icono: Icons.assignment_late_outlined,
   ),
   const _Indicador(
     id: 'documentos',
@@ -172,15 +173,14 @@ class _ControlInternoPanelState extends State<ControlInternoPanel> {
 
   String get _base => widget.whereEntidad(_anio);
 
-  String get _vencidos {
-    final corte = DateTime.now().subtract(const Duration(days: 90));
-    final iso = DateFormat("yyyy-MM-dd'T'00:00:00.000").format(corte);
-    return "fecha_de_fin_del_contrato < '$iso' AND "
-        "estado_contrato in ('En ejecución','Modificado')";
+  /// Plazo vencido y sin estado Cerrado.
+  String get _sinCierre {
+    final hoy = DateFormat("yyyy-MM-dd'T'00:00:00.000").format(DateTime.now());
+    return "fecha_de_fin_del_contrato < '$hoy' AND estado_contrato != 'Cerrado'";
   }
 
   String? _condicion(_Indicador i) =>
-      i.id == 'vencidos' ? _vencidos : i.condicion;
+      i.id == 'sin_cierre' ? _sinCierre : i.condicion;
 
   void _calcular() {
     final consulta = ++_consulta;
@@ -213,6 +213,8 @@ class _ControlInternoPanelState extends State<ControlInternoPanel> {
         return _medirInicio(i);
       case 'documentos':
         return _medirDocumentos();
+      case 'sin_cierre':
+        return _medirSinCierre();
     }
     final filas = await DatosAbiertos.filas(_contratos, {
       r'$select': 'count(*) as n',
@@ -223,6 +225,34 @@ class _ControlInternoPanelState extends State<ControlInternoPanel> {
       cifra: _miles.format(n),
       detalle: n == 1 ? 'contrato para revisar' : 'contratos para revisar',
       casos: n,
+    );
+  }
+
+  Future<_Resultado> _medirSinCierre() async {
+    final filas = await DatosAbiertos.filas(_contratos, {
+      r'$select': 'estado_contrato, count(*) as n',
+      r'$where': '$_base AND $_sinCierre',
+      r'$group': 'estado_contrato',
+    });
+    final porEstado = <String, int>{};
+    for (final f in filas) {
+      final estado = '${f['estado_contrato'] ?? 'Sin estado'}'.toLowerCase();
+      porEstado[estado] =
+          (porEstado[estado] ?? 0) + (int.tryParse('${f['n'] ?? 0}') ?? 0);
+    }
+    final total = porEstado.values.fold<int>(0, (a, b) => a + b);
+    final orden = porEstado.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final desglose = orden
+        .take(3)
+        .map((e) => '${_miles.format(e.value)} ${e.key}')
+        .join(' · ');
+    return _Resultado(
+      cifra: _miles.format(total),
+      detalle: total == 0
+          ? 'contratos pendientes de cierre'
+          : 'pendientes de cierre · $desglose',
+      casos: total,
     );
   }
 
@@ -570,7 +600,7 @@ class _TarjetaIndicador extends StatelessWidget {
                   ],
                 ),
               ],
-              if (sinCasos && indicador.id != 'directa') ...[
+              if (sinCasos && indicador.id != 'directa' && r.cifra != '—') ...[
                 const SizedBox(height: 4),
                 Row(
                   children: [

@@ -93,9 +93,10 @@ class SenalControl {
       titulo: 'Contratación directa en Ley de Garantías',
       corto: 'Ley de Garantías',
       explicacion:
-          'Contrato directo firmado en el periodo electoral. Hay excepciones '
-          '(convenios interadministrativos, defensa, salud, emergencias); '
-          'conviene revisar en cuál se apoya.',
+          'La entidad firmó contratos directos durante el periodo electoral de '
+          'Ley de Garantías. Ya se descartaron convenios interadministrativos, '
+          'arrendamientos, urgencias y crédito público; conviene revisar en qué '
+          'excepción se apoya cada uno o si el proceso empezó antes del periodo.',
       norma: 'Ley 996 de 2005, art. 33',
       color: Color(0xFF00A2C7),
       icono: Icons.how_to_vote_outlined,

@@ -1,5 +1,9 @@
-// Señales de control: cada día revisa los contratos recientes de SECOP II y
-// guarda en Firestore (`senales`) los casos que una regla marca para revisar.
+// Señales de control: cada día revisa los contratos de SECOP II de los
+// últimos cinco años (el año en curso y los cuatro anteriores) y guarda en
+// Firestore (`senales`) los casos que una regla marca para revisar. Los
+// últimos 60 días se revisan siempre; los meses anteriores se recorren por
+// turnos hasta agotar el tiempo de cada ejecución, y al terminar el ciclo
+// vuelve a empezar.
 // Cada señal es independiente; ninguna afirma una falta, solo indica qué
 // revisar. Los textos y las normas que se muestran viven en la app
 // (lib/data/senales_control.dart); aquí solo va el identificador de la regla.
@@ -7,10 +11,11 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 
 const BASE = 'https://www.datos.gov.co/resource/';
 const CONTRATOS = 'jbjy-vk9h';
-const CRONOGRAMA = 'f3ev-294c';
 const DIA = 86400000;
 export const VENTANA_DIAS = 60;
-export const RETENCION_DIAS = 150;
+export const ANIOS = 5;
+// Tiempo de cada ejecución para recorrer meses anteriores (la función tiene 540 s).
+const PRESUPUESTO_MS = 400000;
 
 // Datos bancarios del contratista: no se copian.
 const SIN_COPIAR = new Set(['nombre_del_banco', 'tipo_de_cuenta', 'n_mero_de_cuenta']);
@@ -78,6 +83,31 @@ export function enLeyDeGarantias(fecha) {
   return LEY_DE_GARANTIAS.find((p) => f >= p.desde && f <= p.hasta) ?? null;
 }
 
+/// Primer día cubierto: 1 de enero de hace cuatro años (cinco vigencias).
+export const inicioCobertura = (ms) => `${new Date(ms).getUTCFullYear() - (ANIOS - 1)}-01-01`;
+
+/// Mes ('aaaa-mm') anterior a [mes].
+export function mesAnterior(mes) {
+  const [a, m] = mes.split('-').map(Number);
+  return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;
+}
+
+/// Primer y último día de un mes 'aaaa-mm'.
+export function rangoMes(mes) {
+  const [a, m] = mes.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  return { desde: `${mes}-01`, hasta: `${mes}-${String(ultimo).padStart(2, '0')}` };
+}
+
+const entre = ({ desde, hasta }) =>
+  `fecha_de_firma between '${desde}T00:00:00' and '${hasta}T23:59:59.999'`;
+
+// Contratación directa que la Ley de Garantías no restringe: convenios con
+// entidades, arrendamientos, préstamo de uso, urgencia, crédito público.
+const EXCEPCIONES_GARANTIAS = ['interadministrativ', 'solidar', '2166', 'arrendamiento',
+  'stamo de uso', 'urgencia', 'emergencia', 'dito p']
+  .map((t) => `lower(justificacion_modalidad_de) like '%${t}%'`).join(' OR ');
+
 function copia(c) {
   return Object.fromEntries(Object.entries(c).filter(([k, v]) =>
     !SIN_COPIAR.has(k) && v !== null && typeof v !== 'object'));
@@ -117,13 +147,13 @@ export function senales({ db, fetchImpl = fetch, ahora = () => Date.now() }) {
     return r.json();
   }
 
-  const ventana = () => `fecha_de_firma >= '${fechaIso(ahora() - VENTANA_DIAS * DIA)}'`;
+  const reciente = () => ({ desde: fechaIso(ahora() - VENTANA_DIAS * DIA), hasta: fechaIso(ahora()) });
 
-  async function porReglas() {
+  async function porReglas(rango = reciente()) {
     const encontradas = [];
     for (const regla of REGLAS) {
       const filas = await soql(CONTRATOS, {
-        $where: `${ventana()} AND ${regla.where}`,
+        $where: `${entre(rango)} AND ${regla.where}`,
         $order: 'fecha_de_firma DESC',
         $limit: '3000',
       });
@@ -149,29 +179,43 @@ export function senales({ db, fetchImpl = fetch, ahora = () => Date.now() }) {
 
   // Tres o más contratos directos o de mínima cuantía de la misma entidad
   // con el mismo contratista, firmados el mismo día.
-  async function fraccionamiento() {
-    const grupos = await soql(CONTRATOS, {
+  async function fraccionamiento(rango = reciente()) {
+    const filtro = `${entre(rango)} AND modalidad_de_contratacion in ('Contratación directa', 'Mínima cuantía') AND length(documento_proveedor) >= 5`;
+    const grupos = (await soql(CONTRATOS, {
       $select: 'nit_entidad, documento_proveedor, date_trunc_ymd(fecha_de_firma) as dia, count(*) as n',
-      $where: `${ventana()} AND modalidad_de_contratacion in ('Contratación directa', 'Mínima cuantía') AND length(documento_proveedor) >= 5`,
+      $where: filtro,
       $group: 'nit_entidad, documento_proveedor, dia',
       $having: 'count(*) >= 3',
-      $limit: '400',
-    });
-    const encontradas = [];
-    for (const g of grupos) {
-      if (!documentoValido(g.documento_proveedor)) continue;
-      const dia = String(g.dia).slice(0, 10);
+      $limit: '2000',
+    })).filter((g) => documentoValido(g.documento_proveedor));
+    const clave = (nit, doc, dia) => `${nit}|${doc}|${String(dia).slice(0, 10)}`;
+    const buscados = new Set(grupos.map((g) => clave(g.nit_entidad, g.documento_proveedor, g.dia)));
+    // Las filas de los grupos, trayendo por lotes de contratistas.
+    const porGrupo = new Map();
+    const documentos = [...new Set(grupos.map((g) => String(g.documento_proveedor)))];
+    for (let i = 0; i < documentos.length; i += 40) {
+      const lote = documentos.slice(i, i + 40).map((d) => `'${d.replace(/'/g, "''")}'`).join(',');
       const filas = await soql(CONTRATOS, {
-        $where: `nit_entidad = '${g.nit_entidad}' AND documento_proveedor = '${String(g.documento_proveedor).replace(/'/g, "''")}' AND date_trunc_ymd(fecha_de_firma) = '${dia}'`,
-        $limit: '60',
+        $where: `${filtro} AND documento_proveedor in (${lote})`,
+        $limit: '5000',
       });
+      for (const c of filas) {
+        const k = clave(c.nit_entidad, c.documento_proveedor, c.fecha_de_firma);
+        if (!buscados.has(k)) continue;
+        if (!porGrupo.has(k)) porGrupo.set(k, []);
+        porGrupo.get(k).push(c);
+      }
+    }
+    const encontradas = [];
+    for (const [k, filas] of porGrupo) {
       const propios = filas.filter((c) =>
         !JUSTIFICACION_NORMAL.test(String(c.justificacion_modalidad_de ?? '')) &&
         !esEntidadPublica(c.proveedor_adjudicado));
       if (propios.length < 3) continue;
+      const [nit, doc, dia] = k.split('|');
       const total = propios.reduce((s, c) => s + (Number(c.valor_del_contrato ?? 0) || 0), 0);
       encontradas.push({
-        id: idDoc('posible_fraccionamiento', g.nit_entidad, g.documento_proveedor, dia),
+        id: idDoc('posible_fraccionamiento', nit, doc, dia),
         datos: {
           ...base('posible_fraccionamiento', propios[0]),
           valor: total,
@@ -185,43 +229,52 @@ export function senales({ db, fetchImpl = fetch, ahora = () => Date.now() }) {
     return encontradas;
   }
 
-  // Contratación directa firmada en Ley de Garantías, salvo que el proceso
-  // se haya publicado o previsto firmar antes del periodo (demora de la
-  // firma electrónica).
+  // Contratación directa firmada en Ley de Garantías: una señal por entidad
+  // y periodo electoral dentro de la cobertura. La app consulta la lista de
+  // contratos con `detalle.consulta` al abrirla.
   async function leyDeGarantias() {
-    const desdeVentana = fechaIso(ahora() - VENTANA_DIAS * DIA);
+    const desde = inicioCobertura(ahora());
     const hoy = fechaIso(ahora());
-    const periodos = LEY_DE_GARANTIAS.filter((p) => p.hasta >= desdeVentana && p.desde <= hoy);
     const encontradas = [];
-    for (const p of periodos) {
-      const desde = p.desde > desdeVentana ? p.desde : desdeVentana;
-      const filas = await soql(CONTRATOS, {
-        $where: `fecha_de_firma between '${desde}' and '${p.hasta}T23:59:59' AND modalidad_de_contratacion = 'Contratación directa'`,
-        $order: 'fecha_de_firma DESC',
-        $limit: '3000',
+    for (const p of LEY_DE_GARANTIAS.filter((x) => x.hasta >= desde && x.desde <= hoy)) {
+      const hasta = p.hasta < hoy ? p.hasta : hoy;
+      const filtro = `${entre({ desde: p.desde, hasta })} AND modalidad_de_contratacion = 'Contratación directa' AND NOT (${EXCEPCIONES_GARANTIAS})`;
+      const grupos = await soql(CONTRATOS, {
+        $select: 'nit_entidad, nombre_entidad, departamento, ciudad, count(*) as n, sum(valor_del_contrato) as total, max(fecha_de_firma) as ultima',
+        $where: filtro,
+        $group: 'nit_entidad, nombre_entidad, departamento, ciudad',
+        $limit: '20000',
       });
-      const portafolios = [...new Set(filas.map((c) => c.proceso_de_compra).filter((x) => /^CO1\.[A-Z]+\.\d+$/.test(x ?? '')))];
-      const inicios = new Map();
-      for (let i = 0; i < portafolios.length; i += 40) {
-        const lote = portafolios.slice(i, i + 40);
-        const crono = await soql(CRONOGRAMA, {
-          $select: 'proceso_de_compra, fecha_de_publicaci_n, firma_del_contrato',
-          $where: `proceso_de_compra in (${lote.map((x) => `'${x}'`).join(',')})`,
-          $limit: '500',
-        });
-        for (const f of crono) {
-          const previas = [inicios.get(f.proceso_de_compra), f.fecha_de_publicaci_n, f.firma_del_contrato]
-            .map((x) => String(x ?? '').slice(0, 10)).filter(Boolean).sort();
-          if (previas.length) inicios.set(f.proceso_de_compra, previas[0]);
+      // Una entidad puede venir con varios nombres o ciudades: se suman.
+      const porNit = new Map();
+      for (const g of grupos) {
+        if (!g.nit_entidad) continue;
+        const previo = porNit.get(g.nit_entidad);
+        const n = Number(g.n) || 0;
+        const total = Number(g.total) || 0;
+        if (!previo) {
+          porNit.set(g.nit_entidad, { ...g, n, total });
+        } else {
+          previo.n += n;
+          previo.total += total;
+          if (String(g.ultima) > String(previo.ultima)) previo.ultima = g.ultima;
         }
       }
-      for (const c of filas) {
-        if (!c.id_contrato) continue;
-        const inicio = inicios.get(c.proceso_de_compra);
-        if (inicio && inicio < p.desde) continue;
+      for (const g of porNit.values()) {
+        const nit = String(g.nit_entidad).replace(/'/g, "''");
         encontradas.push({
-          id: idDoc('ley_garantias', c.id_contrato),
-          datos: { ...base('ley_garantias', c), detalle: { inicioProceso: inicio ?? null }, contrato: copia(c) },
+          id: idDoc('ley_garantias', g.nit_entidad, p.desde),
+          datos: {
+            ...base('ley_garantias', {
+              nombre_entidad: g.nombre_entidad, nit_entidad: g.nit_entidad,
+              departamento: g.departamento, ciudad: g.ciudad, fecha_de_firma: g.ultima,
+            }),
+            valor: g.total,
+            detalle: {
+              cantidad: g.n, total: g.total, desde: p.desde, hasta,
+              consulta: `nit_entidad = '${nit}' AND ${filtro}`,
+            },
+          },
         });
       }
     }
@@ -249,7 +302,7 @@ export function senales({ db, fetchImpl = fetch, ahora = () => Date.now() }) {
   }
 
   async function limpiar() {
-    const limite = Timestamp.fromMillis(ahora() - RETENCION_DIAS * DIA);
+    const limite = Timestamp.fromMillis(Date.parse(`${inicioCobertura(ahora())}T00:00:00Z`));
     let borradas = 0;
     for (;;) {
       const viejas = await coleccion.where('fechaFirma', '<', limite).limit(400).get();
@@ -261,26 +314,55 @@ export function senales({ db, fetchImpl = fetch, ahora = () => Date.now() }) {
     }
   }
 
-  async function ejecutar() {
+  async function ejecutar({ reloj = Date.now } = {}) {
+    const empezo = reloj();
     const conteos = {};
     const errores = [];
-    const todas = [];
-    for (const [nombre, paso] of [['reglas', porReglas], ['fraccionamiento', fraccionamiento], ['garantias', leyDeGarantias]]) {
+    let nuevas = 0;
+    async function paso(nombre, fn) {
       try {
-        todas.push(...await paso());
+        const encontradas = await fn();
+        for (const s of encontradas) conteos[s.datos.regla] = (conteos[s.datos.regla] ?? 0) + 1;
+        nuevas += await guardar(encontradas);
       } catch (e) {
-        // Una fuente caída no detiene las demás reglas.
+        // Una consulta caída no detiene las demás reglas.
         errores.push(`${nombre}: ${e.message}`);
       }
     }
-    for (const s of todas) conteos[s.datos.regla] = (conteos[s.datos.regla] ?? 0) + 1;
-    const nuevas = await guardar(todas);
+
+    await paso('reglas', () => porReglas());
+    await paso('fraccionamiento', () => fraccionamiento());
+    await paso('garantias', () => leyDeGarantias());
+
+    // Meses anteriores por turnos, desde donde quedó la ejecución pasada.
+    const estadoRef = db.collection('senales_estado').doc('historico');
+    const primerMes = inicioCobertura(ahora()).slice(0, 7);
+    // Desde el mes donde empieza la ventana reciente (se solapa un poco: los ids no se repiten).
+    const mesReciente = reciente().desde.slice(0, 7);
+    let mes = (await estadoRef.get()).data()?.siguienteMes ?? mesReciente;
+    if (mes < primerMes || mes > mesReciente) mes = mesReciente;
+    const recorridos = [];
+    while (reloj() - empezo < PRESUPUESTO_MS) {
+      const rango = rangoMes(mes);
+      await paso(`reglas ${mes}`, () => porReglas(rango));
+      await paso(`fraccionamiento ${mes}`, () => fraccionamiento(rango));
+      recorridos.push(mes);
+      mes = mesAnterior(mes);
+      if (mes < primerMes) {
+        // Ciclo completo: la próxima ejecución empieza de nuevo.
+        mes = mesReciente;
+        break;
+      }
+    }
+    await estadoRef.set({ siguienteMes: mes, actualizado: FieldValue.serverTimestamp() });
+
     const borradas = await limpiar();
     await db.collection('senales_estado').doc('actual').set({
       ultimaEjecucion: FieldValue.serverTimestamp(),
-      conteos, nuevas, borradas, errores,
+      desde: inicioCobertura(ahora()),
+      conteos, nuevas, borradas, errores, meses: recorridos,
     });
-    return { conteos, nuevas, borradas, errores };
+    return { conteos, nuevas, borradas, errores, meses: recorridos };
   }
 
   return { ejecutar, porReglas, fraccionamiento, leyDeGarantias };
