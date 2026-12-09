@@ -78,6 +78,7 @@ flutter:
     - assets/images/inicio/
     - assets/images/logo.png
     - assets/images/logo_fondo_oscuro.png
+    - assets/images/registro_persona.webp
     - assets/logos_entidades/
 
   # Tipografía corporativa global (Inter, SIL Open Font License 1.1).

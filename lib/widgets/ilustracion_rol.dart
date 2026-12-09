@@ -7,6 +7,8 @@ import '../services/payment_service.dart';
 /// Los roles de Supervisión de contratos no tienen ilustración propia: se
 /// dibujan con sus íconos sobre el color del rol.
 class IlustracionRol extends StatelessWidget {
+  static const imagenPersona = 'assets/images/registro_persona.webp';
+
   const IlustracionRol({
     super.key,
     required this.rolId,
@@ -22,6 +24,14 @@ class IlustracionRol extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (rolId == 'persona') {
+      return Image.asset(
+        imagenPersona,
+        fit: BoxFit.cover,
+        alignment: Alignment.center,
+        semanticLabel: 'Una ciudadana consulta contratos públicos',
+      );
+    }
     final iconos = switch (rolId) {
       AdminConfiguracionRolesYPagos.grupoSupervision => const [
         Icons.fact_check_rounded,

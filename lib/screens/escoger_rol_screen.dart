@@ -601,6 +601,7 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
   @override
   Widget build(BuildContext context) {
     final roles = _tarjetas;
+    final soloPersona = PaymentService.modulosRestringidos;
 
     return SelectionArea(
       child: Scaffold(
@@ -617,7 +618,7 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                 child: SingleChildScrollView(
                   padding: EdgeInsets.symmetric(
                     horizontal: isMobile ? 16 : (isTablet ? 28 : 44),
-                    vertical: isMobile ? 14 : 22,
+                    vertical: isMobile || soloPersona ? 12 : 22,
                   ),
                   child: Center(
                     child: ConstrainedBox(
@@ -636,9 +637,9 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                                 : 'Portada',
                             showBrandLogo: true,
                           ),
-                          SizedBox(height: isMobile ? 16 : 22),
+                          SizedBox(height: isMobile || soloPersona ? 12 : 22),
                           Text(
-                            PaymentService.modulosRestringidos
+                            soloPersona
                                 ? 'Conoce el Plan Persona'
                                 : widget.modoAcumularRol
                                 ? 'Acumula un nuevo rol\nen tu cuenta actual'
@@ -646,16 +647,18 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Cristal.texto,
-                              fontSize: isMobile ? 26 : (isTablet ? 34 : 42),
+                              fontSize: isMobile
+                                  ? 26
+                                  : (soloPersona || isTablet ? 34 : 42),
                               fontWeight: FontWeight.w800,
                               height: 1.12,
                               letterSpacing: -0.6,
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          SizedBox(height: soloPersona ? 6 : 12),
                           Text(
-                            PaymentService.modulosRestringidos
-                                ? 'Explora la contratación pública con 30 días gratis. Crea tu cuenta sin tarjeta.'
+                            soloPersona
+                                ? 'Empieza tu prueba sin tarjeta.'
                                 : widget.modoAcumularRol
                                 ? 'Tus roles actuales (${AuthService.getActiveUserRoleDisplayLabel()}) se conservarán intactos.\nAl confirmar el pago en Wompi, el nuevo rol se sumará automáticamente sin cerrar tu sesión.'
                                 : 'Prueba los planes de pago 30 días gratis. Crea tu cuenta sin tarjeta y suscríbete cuando quieras.',
@@ -704,12 +707,17 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                                     ),
                               ],
                             ),
-                          SizedBox(height: isMobile ? 22 : 32),
+                          SizedBox(
+                            height: soloPersona ? 14 : (isMobile ? 22 : 32),
+                          ),
 
-                          // 4 Tarjetas de Rol idénticas a la foto con su ilustración original y su precio
-                          if (PaymentService.modulosRestringidos)
+                          if (soloPersona)
                             ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 620),
+                              constraints: BoxConstraints(
+                                maxWidth: constraints.maxHeight < 690
+                                    ? 440
+                                    : 490,
+                              ),
                               child: _buildRoleCard(
                                 rol: roles.single,
                                 isMobile: true,
@@ -775,7 +783,7 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                               ],
                             ),
 
-                          const SizedBox(height: 24),
+                          SizedBox(height: soloPersona ? 10 : 24),
                           if (!widget.modoAcumularRol)
                             Wrap(
                               alignment: WrapAlignment.center,
@@ -888,11 +896,15 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                 width: isPersona ? 2.2 : 1.3,
               ),
             ),
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+            padding: EdgeInsets.fromLTRB(
+              12,
+              12,
+              12,
+              mostrarBeneficios ? 12 : 20,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Cabecera con la ilustración original exacta de la foto (incluye el personaje y el ícono circular)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(15),
                   child: AspectRatio(
@@ -941,6 +953,31 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                           ),
                         ),
                       );
+                      if (mostrarBeneficios && mostrarPrueba) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 3,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                titulo,
+                                Text(
+                                  '30 días gratis',
+                                  style: TextStyle(
+                                    color: luz,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            precio,
+                          ],
+                        );
+                      }
                       if (precioDebajo || mostrarPrueba || grupo) {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -975,7 +1012,7 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                     },
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: mostrarBeneficios ? 6 : 10),
 
                 // Descripción del rol (con "Consulta" en negrita para Persona como en la foto)
                 Padding(
@@ -1014,10 +1051,10 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                         ),
                 ),
                 if (mostrarBeneficios) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   for (final beneficio in rol.beneficiosPrincipales)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1041,8 +1078,12 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                     ),
                 ],
 
-                if (!isMobile) const Spacer() else const SizedBox(height: 18),
-                const SizedBox(height: 16),
+                if (mostrarBeneficios)
+                  const SizedBox(height: 8)
+                else ...[
+                  if (!isMobile) const Spacer() else const SizedBox(height: 18),
+                  const SizedBox(height: 16),
+                ],
 
                 // Botón Seleccionar / Acumular / Activo ->
                 Padding(

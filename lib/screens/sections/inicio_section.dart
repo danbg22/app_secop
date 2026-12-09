@@ -32,10 +32,11 @@ class InicioSection extends StatelessWidget {
     required VoidCallback onTap,
     required bool isMobile,
   }) {
+    final margen = isMobile ? 18.0 : 24.0;
     // Vidrio de verdad: la tarjeta va sobre la foto, así que desenfoca lo
     // que tiene detrás y lo oscurece para que el texto se lea.
     return PanelCristal(
-      height: isMobile ? 210 : 280,
+      constraints: BoxConstraints(minHeight: isMobile ? 210 : 280),
       radio: Cristal.radioPanel,
       desenfoque: true,
       color: Cristal.vidrioOscuro,
@@ -46,6 +47,7 @@ class InicioSection extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(Cristal.radioPanel - 1),
         child: Stack(
+          fit: StackFit.passthrough,
           children: [
             // Luz del color de la categoría, atrapada en el vidrio.
             Positioned(
@@ -67,8 +69,9 @@ class InicioSection extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: EdgeInsets.all(isMobile ? 18 : 24),
+              padding: EdgeInsets.fromLTRB(margen, margen, margen, margen + 48),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
@@ -108,25 +111,22 @@ class InicioSection extends StatelessWidget {
                       height: 1.35,
                     ),
                   ),
-                  const Spacer(),
-                  Align(
-                    alignment: Alignment.bottomRight,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Cristal.vidrioFuerte,
-                        shape: BoxShape.circle,
-                        border: Border.fromBorderSide(
-                          BorderSide(color: Cristal.bordeFuerte),
-                        ),
-                      ),
-                      child: SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Icon(Icons.chevron_right, color: Cristal.texto),
-                      ),
-                    ),
-                  ),
                 ],
+              ),
+            ),
+            Positioned(
+              right: margen,
+              bottom: margen,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Cristal.vidrioFuerte,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Cristal.bordeFuerte),
+                ),
+                child: SizedBox.square(
+                  dimension: 40,
+                  child: Icon(Icons.chevron_right, color: Cristal.texto),
+                ),
               ),
             ),
           ],
@@ -139,9 +139,10 @@ class InicioSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenW = MediaQuery.sizeOf(context).width;
     final isMobile = screenW < 768;
+    final tienePersona = AuthService.hasActiveRole('persona');
 
     final cards = [
-      if (AuthService.hasActiveRole('persona'))
+      if (tienePersona)
         _buildCategoryCardContent(
           title: 'Procesos',
           description:
@@ -185,6 +186,40 @@ class InicioSection extends StatelessWidget {
         onTap: () => onNavigateToSection(4),
         isMobile: isMobile,
       ),
+      if (tienePersona) ...[
+        _buildCategoryCardContent(
+          title: 'Alertas',
+          description:
+              'Consulta casos del SECOP con datos que conviene revisar.',
+          iconBackground: Cristal.ambarVidrio,
+          waveColor: Cristal.ambar,
+          iconColor: Cristal.ambar,
+          icon: Icons.notifications_none_rounded,
+          onTap: () => onNavigateToSection(CollapsibleSideMenu.indiceAlertas),
+          isMobile: isMobile,
+        ),
+        _buildCategoryCardContent(
+          title: 'Seguimiento',
+          description: 'Revisa los nuevos contratos de las entidades y proveedores que sigues.',
+          iconBackground: Cristal.verdeVidrio,
+          waveColor: Cristal.verde,
+          iconColor: Cristal.verde,
+          icon: Icons.visibility_outlined,
+          onTap: () =>
+              onNavigateToSection(CollapsibleSideMenu.indiceSeguimiento),
+          isMobile: isMobile,
+        ),
+        _buildCategoryCardContent(
+          title: 'Favoritos',
+          description: 'Vuelve a los contratos y contratistas que guardaste.',
+          iconBackground: Cristal.doradoVidrio,
+          waveColor: Cristal.dorado,
+          iconColor: Cristal.dorado,
+          icon: Icons.bookmark_border_rounded,
+          onTap: () => onNavigateToSection(7),
+          isMobile: isMobile,
+        ),
+      ],
     ];
 
     return Expanded(
@@ -250,9 +285,10 @@ class InicioSection extends StatelessWidget {
                             builder: (context, constraints) {
                               const espacio = 16.0;
                               final columnas =
-                                  constraints.maxWidth >= cards.length * 225
-                                  ? cards.length
-                                  : 2;
+                                  ((constraints.maxWidth + espacio) /
+                                          (225 + espacio))
+                                      .floor()
+                                      .clamp(2, 4);
                               final ancho =
                                   (constraints.maxWidth -
                                       (columnas - 1) * espacio) /

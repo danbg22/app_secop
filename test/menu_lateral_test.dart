@@ -1,6 +1,8 @@
 // ignore_for_file: depend_on_referenced_packages
 
+import 'package:app_secop/screens/sections/inicio_section.dart';
 import 'package:app_secop/services/admin_access.dart';
+import 'package:app_secop/services/payment_service.dart';
 import 'package:app_secop/widgets/collapsible_side_menu.dart';
 import 'package:app_secop/widgets/custom_app_bar.dart';
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
@@ -90,6 +92,57 @@ void main() {
     expect(
       indices.indexOf(CollapsibleSideMenu.indiceSeguimiento),
       indices.indexOf(CollapsibleSideMenu.indiceAlertas) + 1,
+    );
+  });
+
+  testWidgets('Inicio enlaza Alertas, Seguimiento y Favoritos', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    auth.currentUser = _UsuarioPrueba(
+      auth,
+      correo: AdminAccess.correosAdministradores.first,
+      verificado: true,
+    );
+    final buscador = TextEditingController();
+    addTearDown(buscador.dispose);
+    final destinos = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              InicioSection(
+                activa: false,
+                searchController: buscador,
+                onSearchSubmitted: (_) {},
+                onNavigateToSection: destinos.add,
+                onLogout: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final titulo in ['Alertas', 'Seguimiento', 'Favoritos']) {
+      final tarjeta = find.text(titulo);
+      await tester.ensureVisible(tarjeta);
+      await tester.pumpAndSettle();
+      await tester.tap(tarjeta);
+    }
+    expect(destinos, [
+      CollapsibleSideMenu.indiceAlertas,
+      CollapsibleSideMenu.indiceSeguimiento,
+      7,
+    ]);
+    expect(
+      PaymentService.usuarioTienePermiso(
+        rolesActivos: ['persona'],
+        permiso: 'favoritos',
+      ),
+      isTrue,
     );
   });
 

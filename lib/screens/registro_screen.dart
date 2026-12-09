@@ -596,7 +596,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
                             // Tarjeta centralizada más compacta y visualmente equilibrada
                             ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 625),
+                              constraints: const BoxConstraints(maxWidth: 590),
                               // Vidrio de verdad: el formulario va sobre
                               // la foto.
                               child: DesenfoqueCristal(
@@ -611,8 +611,8 @@ class _RegistroScreenState extends State<RegistroScreen> {
                                     ),
                                   ),
                                   padding: EdgeInsets.symmetric(
-                                    horizontal: isMobile ? 16 : 28,
-                                    vertical: isMobile ? 18 : 24,
+                                    horizontal: isMobile ? 14 : 22,
+                                    vertical: isMobile ? 16 : 20,
                                   ),
                                   child: Form(
                                     key: _formKey,
@@ -627,7 +627,6 @@ class _RegistroScreenState extends State<RegistroScreen> {
                                         ),
                                         SizedBox(height: isMobile ? 14 : 16),
 
-                                        // Banner del rol seleccionado con la ilustración original de la foto y su precio ($100 COP)
                                         _buildSelectedRoleBanner(
                                           rol: rol,
                                           isMobile: isMobile,
@@ -981,11 +980,12 @@ class _RegistroScreenState extends State<RegistroScreen> {
     required RolPaqueteConfig rol,
     required bool isMobile,
   }) {
+    final esPersona = rol.id == 'persona';
     final avatarWidget = ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: SizedBox(
-        width: isMobile ? 68 : 88,
-        height: isMobile ? 56 : 70,
+        width: isMobile ? (esPersona ? 76 : 68) : (esPersona ? 104 : 88),
+        height: isMobile ? (esPersona ? 42 : 56) : (esPersona ? 52 : 70),
         child: IlustracionRol(rolId: rol.id),
       ),
     );
