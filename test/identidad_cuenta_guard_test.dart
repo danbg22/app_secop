@@ -38,10 +38,10 @@ void main() {
   test('la prueba va del registro confirmado a los 30 días exactos', () {
     final perfil = {
       'registroCedulaEn': Timestamp.fromDate(registro),
-      'rolRegistroCedula': 'equipo_juridico',
+      'rolRegistroCedula': 'persona',
     };
     final vigente = estado(perfil: perfil);
-    expect(vigente.roles, {'equipo_juridico'});
+    expect(vigente.roles, {'persona'});
     expect(vigente.diasPrueba, 30);
     final fin = registro.add(const Duration(days: 30));
     expect(
@@ -49,7 +49,7 @@ void main() {
         perfil: perfil,
         ahora: fin.subtract(const Duration(seconds: 1)),
       ).roles,
-      {'equipo_juridico'},
+      {'persona'},
     );
     final vencido = estado(perfil: perfil, ahora: fin);
     expect(vencido.roles, isEmpty);
@@ -57,7 +57,7 @@ void main() {
     expect(vencido.preparando, isFalse);
   });
 
-  test('un registro requiere cédula antes de activar su rol gratuito', () {
+  test('vincular cédula no activa un rol reservado al administrador', () {
     expect(
       estado(
         perfil: {
@@ -73,7 +73,9 @@ void main() {
         'rolesActivos': ['contratista'],
       },
     );
-    expect(listo.roles, {'contratista'});
+    expect(listo.preparando, isFalse);
+    expect(listo.rolInicial, 'persona');
+    expect(listo.roles, isEmpty);
     expect(listo.enPrueba, isFalse);
   });
 
