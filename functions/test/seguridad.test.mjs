@@ -61,16 +61,16 @@ test('las reglas bloquean los accesos indebidos de la auditoría', { skip: !conE
   await db.doc(`expedientes_juridicos/${token}`).set(expediente);
   await db.doc(`expedientes_juridicos/${token}/archivos/apt-aprobado`).set({ archivoBase64: 'QUJD' });
 
-  assert.equal((await pedir(`expedientes_juridicos/${token}`)).status, 200,
-    'con el enlace vigente se lee el expediente');
+  assert.equal((await pedir(`expedientes_juridicos/${token}`)).status, 403,
+    'un enlace vigente tampoco abre el expediente a visitantes');
 
-  // Un documento aprobado no se reemplaza desde el enlace; uno pendiente, sí.
+  // Los archivos del expediente quedan privados incluso con un enlace.
   assert.equal((await pedir(`expedientes_juridicos/${token}/archivos/apt-aprobado`, {
     metodo: 'PATCH', datos: { archivoBase64: 'T1RSTw==' },
   })).status, 403, 'no se reemplaza un archivo aprobado');
   assert.equal((await pedir(`expedientes_juridicos/${token}/archivos/apt-pendiente`, {
     metodo: 'PATCH', datos: { archivoBase64: 'TlVFVk8=' },
-  })).status, 200, 'el contratista sube un documento pendiente');
+  })).status, 403, 'el visitante no sube un documento pendiente');
 
   // Desde el enlace no se tocan las decisiones del equipo ni el propio enlace.
   assert.equal((await pedir(`expedientes_juridicos/${token}`, {
@@ -98,6 +98,12 @@ test('las reglas bloquean los accesos indebidos de la auditoría', { skip: !conE
   assert.equal((await pedir(`miembros_equipo/${correo}`, { usuario: sinVerificar })).status, 403,
     'con el correo sin verificar no se lee la invitación');
   await auth.updateUser(sinVerificar.uid, { emailVerified: true });
+  const abogado = await sesion({ email: correo + '.confirmado' });
+  await db.doc(`miembros_equipo/${abogado.email}`).set({
+    email: abogado.email, masterUid: 'equipo-x', estado: 'activo',
+  });
+  assert.equal((await pedir(`miembros_equipo/${abogado.email}`, { usuario: abogado })).status, 403,
+    'la membresía anterior no abre el módulo mientras está reservado');
   const verificado = await sesion({ email: `otro-${randomUUID()}@example.com` });
   assert.equal((await pedir(`miembros_equipo/${correo}`, { usuario: verificado })).status, 403,
     'nadie lee la invitación de otro correo');
@@ -112,6 +118,18 @@ test('las reglas bloquean los accesos indebidos de la auditoría', { skip: !conE
     usuario: ana, metodo: 'PATCH', mascara: ['rolesActivos'],
     datos: { rolesActivos: ['contratista', 'equipo_juridico'] },
   })).status, 403, 'no se agrega un rol de pago');
+  assert.equal((await pedir(`usuarios/${ana.uid}`, {
+    usuario: ana, metodo: 'PATCH', mascara: ['rolesActivos'],
+    datos: { rolesActivos: ['contratista', 'juridico_supervision'] },
+  })).status, 403, 'no se acumula un rol gratuito');
+  assert.equal((await pedir(`usuarios/${ana.uid}`, {
+    usuario: ana, metodo: 'PATCH', mascara: ['rolSolicitadoRegistro'],
+    datos: { rolSolicitadoRegistro: 'supervisor_contratos' },
+  })).status, 403, 'no se cambia a un rol privado');
+  assert.equal((await pedir(`usuarios/${beto.uid}`, {
+    usuario: beto, metodo: 'PATCH',
+    datos: { uid: beto.uid, rolesActivos: [], rolInicialRegistro: 'equipo_juridico' },
+  })).status, 403, 'no se crea un perfil con un rol privado');
   assert.equal((await pedir(`usuarios/${ana.uid}`, {
     usuario: ana, metodo: 'PATCH', mascara: ['pagoWompiActivo'], datos: { pagoWompiActivo: true },
   })).status, 403, 'no se marca un pago');

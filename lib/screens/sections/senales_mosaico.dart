@@ -53,11 +53,12 @@ String _fechaHora(DateTime f) {
   return '${f.day} ${_meses[f.month - 1]}, $h:$m ${f.hour < 12 ? 'a. m.' : 'p. m.'}';
 }
 
-/// Mosaico de señales de control: casos de contratos recientes que la
-/// revisión diaria encontró y que conviene revisar. Cada tarjeta es
-/// independiente, se colorea por tipo y nombra la norma para contrastar.
+/// Alertas publicadas para todo el país o para el NIT de una entidad.
 class SenalesMosaico extends StatefulWidget {
-  const SenalesMosaico({super.key});
+  const SenalesMosaico({super.key, this.nitEntidad});
+
+  /// null consulta el país. Un NIT vacío indica una entidad sin identificar.
+  final String? nitEntidad;
 
   @override
   State<SenalesMosaico> createState() => _SenalesMosaicoState();
@@ -66,18 +67,21 @@ class SenalesMosaico extends StatefulWidget {
 class _SenalesMosaicoState extends State<SenalesMosaico> {
   String? _departamento;
   String? _regla;
-
-  /// Año de firma; null: los cinco años.
   int? _anio;
+  int _consulta = 0;
   final List<SenalDetectada> _senales = [];
   PaginaSenales? _ultima;
   bool _cargando = false;
   String? _error;
   DateTime? _revision;
 
+  bool get _nacional => widget.nitEntidad == null;
+  bool get _sinNit => widget.nitEntidad == '';
+
   @override
   void initState() {
     super.initState();
+    if (_sinNit) return;
     _cargar(reiniciar: true);
     SenalesService.ultimaRevision()
         .then((f) {
@@ -86,99 +90,147 @@ class _SenalesMosaicoState extends State<SenalesMosaico> {
         .catchError((_) {});
   }
 
+  @override
+  void didUpdateWidget(covariant SenalesMosaico oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.nitEntidad == widget.nitEntidad) return;
+    _departamento = null;
+    _cargar(reiniciar: true);
+  }
+
   Future<void> _cargar({bool reiniciar = false}) async {
-    if (_cargando) return;
+    if (_cargando && !reiniciar) return;
+    final consulta = ++_consulta;
     setState(() {
-      _cargando = true;
+      _cargando = !_sinNit;
       _error = null;
       if (reiniciar) {
         _senales.clear();
         _ultima = null;
       }
     });
+    if (_sinNit) return;
     try {
       final p = await SenalesService.pagina(
-        departamento: _departamento,
+        nitEntidad: widget.nitEntidad,
+        departamento: _nacional ? _departamento : null,
         regla: _regla,
         anio: _anio,
         despues: _ultima?.ultimo,
       );
-      if (!mounted) return;
+      if (!mounted || consulta != _consulta) return;
       setState(() {
         _senales.addAll(p.senales);
         _ultima = p;
       });
     } catch (_) {
-      if (mounted) {
-        setState(
-          () => _error = 'No se pudieron cargar las señales. Revisa tu conexión y vuelve a intentarlo.',
-        );
+      if (mounted && consulta == _consulta) {
+        setState(() => _error = 'No pudimos cargar las alertas.');
       }
     } finally {
-      if (mounted) setState(() => _cargando = false);
+      if (mounted && consulta == _consulta) {
+        setState(() => _cargando = false);
+      }
     }
   }
 
   void _filtrar({String? departamento, String? regla, int? anio}) {
-    setState(() {
-      _departamento = departamento;
-      _regla = regla;
-      _anio = anio;
-    });
+    if (departamento == _departamento && regla == _regla && anio == _anio) {
+      return;
+    }
+    _departamento = departamento;
+    _regla = regla;
+    _anio = anio;
     _cargar(reiniciar: true);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_sinNit) {
+      return const _Aviso(
+        icono: Icons.badge_outlined,
+        titulo: 'Se necesita el NIT de la entidad para consultar sus alertas.',
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Casos de contratos firmados desde ${AniosSecop.actual - 4} que '
-          'conviene revisar. No son conclusiones: cada tarjeta dice qué se '
-          'observó y qué norma contrastar.',
+          'Contratos desde ${AniosSecop.actual - 4} con datos que conviene verificar en SECOP.',
           style: EstiloContractual.subtitulo,
         ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _SelectorDepartamento(
-              valor: _departamento,
-              onCambio: (d) =>
-                  _filtrar(departamento: d, regla: _regla, anio: _anio),
-            ),
-            if (_revision != null)
-              Row(
-                mainAxisSize: MainAxisSize.min,
+        if (_revision != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Última revisión el ${_fechaHora(_revision!)}',
+            style: TextStyle(color: Cristal.textoSuave, fontSize: 12),
+          ),
+        ],
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: Cristal.vidrioDeco(radio: Cristal.radioTarjeta),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 16,
+                runSpacing: 12,
                 children: [
-                  Icon(
-                    Icons.update_rounded,
-                    size: 16,
-                    color: Cristal.textoSuave,
+                  _FiltroLista<int>(
+                    titulo: 'Año de firma',
+                    valor: _anio == null ? 'Todos los años' : '$_anio',
+                    icono: Icons.calendar_today_outlined,
+                    opciones: {
+                      0: 'Todos los años',
+                      for (final a in AniosSecop.disponibles.take(5)) a: '$a',
+                    },
+                    onElegir: (a) => _filtrar(
+                      departamento: _departamento,
+                      regla: _regla,
+                      anio: a == 0 ? null : a,
+                    ),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Actualizado el ${_fechaHora(_revision!)}',
-                    style: TextStyle(color: Cristal.textoSuave, fontSize: 13),
-                  ),
+                  if (_nacional)
+                    _FiltroLista<String>(
+                      titulo: 'Departamento',
+                      valor: _departamento ?? 'Todos los departamentos',
+                      icono: Icons.place_outlined,
+                      opciones: {
+                        '': 'Todos los departamentos',
+                        for (final d in ProcesosSecopService.departamentos)
+                          d: d,
+                      },
+                      onElegir: (d) => _filtrar(
+                        departamento: d.isEmpty ? null : d,
+                        regla: _regla,
+                        anio: _anio,
+                      ),
+                    ),
                 ],
               ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _SelectorAnio(
-          valor: _anio,
-          onElegir: (a) =>
-              _filtrar(departamento: _departamento, regla: _regla, anio: a),
-        ),
-        const SizedBox(height: 10),
-        _Leyenda(
-          seleccionada: _regla,
-          onElegir: (r) =>
-              _filtrar(departamento: _departamento, regla: r, anio: _anio),
+              const SizedBox(height: 16),
+              Divider(height: 1, color: Cristal.borde),
+              const SizedBox(height: 14),
+              Text(
+                'Tipo de alerta',
+                style: TextStyle(
+                  color: Cristal.texto,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _FiltrosPorTipo(
+                seleccionado: _regla,
+                onElegir: (r) => _filtrar(
+                  departamento: _departamento,
+                  regla: r,
+                  anio: _anio,
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 20),
         if (_error != null)
@@ -186,30 +238,32 @@ class _SenalesMosaicoState extends State<SenalesMosaico> {
             icono: Icons.cloud_off_outlined,
             titulo: _error!,
             accion: 'Reintentar',
-            onAccion: () => _cargar(reiniciar: true),
-          )
-        else if (_senales.isEmpty && _cargando)
+            onAccion: () => _cargar(reiniciar: _senales.isEmpty),
+          ),
+        if (_senales.isEmpty && _cargando)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 48),
             child: Center(child: CircularProgressIndicator()),
           )
-        else if (_senales.isEmpty)
+        else if (_senales.isEmpty && _error == null)
           _Aviso(
             icono: Icons.verified_outlined,
             titulo: _departamento == null && _regla == null && _anio == null
-                ? 'Todavía no hay señales. La revisión corre cada mañana.'
-                : 'No hay señales con estos filtros.',
+                ? (_nacional
+                      ? 'Aún no hay alertas publicadas.'
+                      : 'No hay alertas publicadas para esta entidad.')
+                : 'No hay alertas con estos filtros.',
           )
-        else ...[
+        else if (_senales.isNotEmpty) ...[
           _Mosaico(senales: _senales),
-          if (_ultima?.hayMas ?? false) ...[
+          if ((_ultima?.hayMas ?? false) && _error == null) ...[
             const SizedBox(height: 18),
             Center(
               child: OutlinedButton(
                 onPressed: _cargando ? null : _cargar,
                 style: EstiloContractual.botonSecundario(),
                 child: Text(
-                  _cargando ? 'Cargando…' : 'Ver más señales',
+                  _cargando ? 'Cargando…' : 'Ver más alertas',
                   style: EstiloContractual.etiquetaBoton,
                 ),
               ),
@@ -221,178 +275,162 @@ class _SenalesMosaicoState extends State<SenalesMosaico> {
   }
 }
 
-class _SelectorDepartamento extends StatelessWidget {
-  const _SelectorDepartamento({required this.valor, required this.onCambio});
+class _FiltroLista<T> extends StatelessWidget {
+  const _FiltroLista({
+    required this.titulo,
+    required this.valor,
+    required this.icono,
+    required this.opciones,
+    required this.onElegir,
+  });
 
-  final String? valor;
-  final ValueChanged<String?> onCambio;
+  final String titulo;
+  final String valor;
+  final IconData icono;
+  final Map<T, String> opciones;
+  final ValueChanged<T> onElegir;
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: 'Filtrar por departamento',
-      onSelected: (v) => onCambio(v.isEmpty ? null : v),
-      constraints: const BoxConstraints(maxHeight: 420),
-      itemBuilder: (_) => [
-        const PopupMenuItem(value: '', child: Text('Todos los departamentos')),
-        for (final d in ProcesosSecopService.departamentos)
-          PopupMenuItem(value: d, child: Text(d)),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-        decoration: BoxDecoration(
-          color: valor == null ? Cristal.vidrio : Cristal.acentoVidrio,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: valor == null ? Cristal.borde : Cristal.acentoBorde,
-            width: 1.2,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          titulo,
+          style: TextStyle(
+            color: Cristal.texto,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.place_outlined, size: 18, color: Cristal.texto),
-            const SizedBox(width: 8),
-            Text(
-              valor ?? 'Todos los departamentos',
-              style: TextStyle(
-                color: Cristal.texto,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Icon(
-              Icons.expand_more_rounded,
-              size: 18,
-              color: Cristal.textoMedio,
-            ),
+        const SizedBox(height: 6),
+        PopupMenuButton<T>(
+          tooltip: titulo,
+          onSelected: onElegir,
+          constraints: const BoxConstraints(maxHeight: 420),
+          itemBuilder: (_) => [
+            for (final opcion in opciones.entries)
+              PopupMenuItem(value: opcion.key, child: Text(opcion.value)),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Años de firma: los cinco de la cobertura.
-class _SelectorAnio extends StatelessWidget {
-  const _SelectorAnio({required this.valor, required this.onElegir});
-
-  final int? valor;
-  final ValueChanged<int?> onElegir;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget chip(String texto, int? anio) {
-      final activo = valor == anio;
-      return ChoiceChip(
-        label: Text(texto),
-        selected: activo,
-        showCheckmark: false,
-        labelStyle: TextStyle(
-          color: Cristal.texto,
-          fontWeight: activo ? FontWeight.w800 : FontWeight.w600,
-        ),
-        selectedColor: Cristal.acentoVidrio,
-        backgroundColor: Cristal.vidrio,
-        side: BorderSide(color: activo ? Cristal.acentoBorde : Cristal.borde),
-        shape: const StadiumBorder(),
-        onSelected: (_) => onElegir(anio),
-      );
-    }
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        chip('Todos los años', null),
-        for (final a in AniosSecop.disponibles.take(5)) chip('$a', a),
-      ],
-    );
-  }
-}
-
-/// Leyenda de colores; cada entrada también filtra por ese tipo.
-class _Leyenda extends StatelessWidget {
-  const _Leyenda({required this.seleccionada, required this.onElegir});
-
-  final String? seleccionada;
-  final ValueChanged<String?> onElegir;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget ficha({
-      required String etiqueta,
-      required bool activa,
-      required VoidCallback onTap,
-      Color? color,
-    }) {
-      final tono = color == null ? Cristal.texto : Cristal.brillante(color);
-      return Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
-          child: AnimatedContainer(
-            duration: Cristal.micro,
-            curve: Cristal.curvaMicro,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: activa
-                  ? tono.withValues(alpha: 0.18)
-                  : Cristal.vidrioSuave,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: activa ? tono : Cristal.borde,
-                width: activa ? 1.4 : 1,
-              ),
+              color: Cristal.vidrioSuave,
+              borderRadius: BorderRadius.circular(Cristal.radioCampo),
+              border: Border.all(color: Cristal.bordeFuerte),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (color != null) ...[
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: tono,
-                      shape: BoxShape.circle,
-                    ),
+                Icon(icono, size: 16, color: Cristal.acentoClaro),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    valor,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Cristal.texto, fontSize: 13),
                   ),
-                  const SizedBox(width: 8),
-                ],
-                Text(
-                  etiqueta,
-                  style: TextStyle(
-                    color: Cristal.texto,
-                    fontSize: 12.5,
-                    fontWeight: activa ? FontWeight.w800 : FontWeight.w600,
-                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.expand_more_rounded,
+                  size: 16,
+                  color: Cristal.textoMedio,
                 ),
               ],
             ),
           ),
         ),
-      );
-    }
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        ficha(
-          etiqueta: 'Todas',
-          activa: seleccionada == null,
-          onTap: () => onElegir(null),
-        ),
-        for (final s in SenalControl.catalogo)
-          ficha(
-            etiqueta: s.corto,
-            color: s.color,
-            activa: seleccionada == s.id,
-            onTap: () => onElegir(seleccionada == s.id ? null : s.id),
-          ),
       ],
+    );
+  }
+}
+
+class _FiltrosPorTipo extends StatelessWidget {
+  const _FiltrosPorTipo({required this.seleccionado, required this.onElegir});
+
+  final String? seleccionado;
+  final ValueChanged<String?> onElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    final tipos = [
+      (null, 'Todas', Icons.grid_view_rounded, Cristal.acentoClaro),
+      for (final s in SenalControl.catalogo)
+        (s.id, s.corto, s.icono, Cristal.brillante(s.color)),
+    ];
+    return LayoutBuilder(
+      builder: (context, caja) {
+        const espacio = 8.0;
+        final columnas = ((caja.maxWidth + espacio) / 151).floor().clamp(1, 5);
+        final ancho = (caja.maxWidth - (columnas - 1) * espacio) / columnas;
+        return Wrap(
+          spacing: espacio,
+          runSpacing: espacio,
+          children: [
+            for (final (id, titulo, icono, tono) in tipos)
+              SizedBox(
+                width: ancho,
+                child: Semantics(
+                  selected: seleccionado == id,
+                  button: true,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => onElegir(seleccionado == id ? null : id),
+                      child: Ink(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: tono.withValues(
+                            alpha: seleccionado == id ? 0.21 : 0.09,
+                          ),
+                          border: Border.all(
+                            color: seleccionado == id
+                                ? tono
+                                : tono.withValues(alpha: 0.40),
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 40),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 27,
+                                height: 27,
+                                decoration: BoxDecoration(
+                                  color: tono.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Icon(icono, color: tono, size: 16),
+                              ),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                child: Text(
+                                  titulo,
+                                  style: TextStyle(
+                                    color: Cristal.texto,
+                                    fontSize: 12.2,
+                                    height: 1.2,
+                                    fontWeight: seleccionado == id
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -458,11 +496,25 @@ class TarjetaSenal extends StatelessWidget {
       case 'pagos_mayores':
         final pagado = d['valorPagado'];
         if (pagado is! num) return null;
-        return 'Pagado ${_pesos(pagado)} de ${_pesos(senal.valor)}';
+        return 'Pagado ${_pesos(pagado)} · Valor registrado ${_pesos(senal.valor)}';
       case 'contratista_supervisor':
         return 'Supervisor registrado: ${d['supervisor'] ?? senal.contratista}';
       case 'contratista_ordenador':
-        return 'Ordenador del gasto: ${d['ordenador'] ?? senal.contratista}';
+        return 'Responsable del gasto: ${d['ordenador'] ?? senal.contratista}';
+      case 'sin_supervisor':
+        final pagado = d['valorPagado'];
+        return pagado is num ? 'Pagado ${_pesos(pagado)}' : null;
+      case 'plazo_vencido':
+        final fin = _diaDe(d['fechaFin']);
+        return fin == null
+            ? null
+            : 'Plazo hasta el ${_fecha(fin)} · Figura en ejecución';
+      case 'fin_antes_inicio':
+        final fin = _diaDe(d['fechaFin']);
+        final inicio = _diaDe(d['fechaInicio']);
+        return fin == null || inicio == null
+            ? null
+            : 'Inicio el ${_fecha(inicio)} · Fin el ${_fecha(fin)}';
       case 'posible_fraccionamiento':
         final n = d['cantidad'];
         return '$n contratos el mismo día por ${_pesos(senal.valor)} en total';
@@ -532,7 +584,7 @@ class TarjetaSenal extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      tipo?.titulo ?? senal.regla,
+                      tipo?.titulo ?? 'Contrato para revisar',
                       style: TextStyle(
                         color: tono,
                         fontSize: 13,
@@ -761,7 +813,7 @@ class _DetalleSenal extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      tipo?.titulo ?? senal.regla,
+                      tipo?.titulo ?? 'Contrato para revisar',
                       style: TextStyle(
                         color: Cristal.texto,
                         fontSize: 19,
@@ -802,7 +854,7 @@ class _DetalleSenal extends StatelessWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Norma para contrastar: ${tipo!.norma}',
+                          'Referencia · ${tipo!.norma}',
                           style: TextStyle(
                             color: Cristal.texto,
                             fontSize: 13.5,

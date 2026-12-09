@@ -8,6 +8,7 @@ EstadoPlanes estado({
   List<String> roles = const ['persona', 'contratista'],
   Map<String, int> pagos = const {},
   Map<String, Map<String, String>> renovaciones = const {},
+  bool admin = false,
 }) => EstadoPlanes({
   'ahora': 10000,
   'roles': roles,
@@ -18,6 +19,7 @@ EstadoPlanes estado({
   'pruebaRol': prueba,
   'pruebaHasta': pruebaHasta,
   'graciaEquipoHasta': 0,
+  'esAdmin': admin,
 });
 
 void main() {
@@ -66,12 +68,25 @@ void main() {
     );
   });
 
-  test('una cuenta que comenzó en un plan gratuito conserva ese acceso', () {
+  test('un rol privado anterior no habilita el módulo ni el pago público', () {
     final acceso = estado(
       inicial: 'contratista',
-      prueba: null,
-      roles: ['contratista'],
+      prueba: 'equipo_juridico',
+      pruebaHasta: 12000,
+      roles: ['contratista', 'equipo_juridico'],
     );
-    expect(acceso.roles, {'contratista'});
+    expect(acceso.roles, isEmpty);
+    expect(acceso.rolInicial, 'persona');
+    expect(acceso.rolPrueba, isNull);
+    expect(acceso.bloqueoConfirmado, isTrue);
+  });
+
+  test('el administrador conserva sus roles privados', () {
+    final acceso = estado(
+      prueba: null,
+      roles: ['persona', 'equipo_juridico', 'contratista'],
+      admin: true,
+    );
+    expect(acceso.roles, {'persona', 'equipo_juridico', 'contratista'});
   });
 }

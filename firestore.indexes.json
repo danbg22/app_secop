@@ -59,6 +59,24 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "senales",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "nitEntidad",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "regla",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fechaFirma",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [

@@ -481,7 +481,9 @@ class _PerfilUsuarioScreenState extends State<PerfilUsuarioScreen> {
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
-                                'Roles activos: ${AuthService.getActiveUserRoleDisplayLabel()}',
+                                AuthService.isActiveUserAdmin
+                                    ? 'Administrador'
+                                    : AuthService.getActiveUserRoleDisplayLabel(),
                                 style: TextStyle(
                                   color: Cristal.texto,
                                   fontSize: 12,
@@ -492,41 +494,43 @@ class _PerfilUsuarioScreenState extends State<PerfilUsuarioScreen> {
                           ],
                         ),
                       ),
-                      InkWell(
-                        hoverDuration: Cristal.micro,
-                        onTap: () => Navigator.of(context).pushNamed('/planes'),
-                        borderRadius: BorderRadius.circular(20),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 5.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Cristal.azulVidrio,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: Cristal.acentoBorde),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.add_moderator_outlined,
-                                size: 14,
-                                color: Cristal.acentoClaro,
-                              ),
-                              SizedBox(width: 5),
-                              Text(
-                                'Acumular rol (+)',
-                                style: TextStyle(
+                      if (!AuthService.isActiveUserAdmin)
+                        InkWell(
+                          hoverDuration: Cristal.micro,
+                          onTap: () =>
+                              Navigator.of(context).pushNamed('/planes'),
+                          borderRadius: BorderRadius.circular(20),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 5.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Cristal.azulVidrio,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: Cristal.acentoBorde),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.payments_outlined,
+                                  size: 14,
                                   color: Cristal.acentoClaro,
-                                  fontSize: 11.8,
-                                  fontWeight: FontWeight.w800,
                                 ),
-                              ),
-                            ],
+                                SizedBox(width: 5),
+                                Text(
+                                  'Mi suscripción',
+                                  style: TextStyle(
+                                    color: Cristal.acentoClaro,
+                                    fontSize: 11.8,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ],

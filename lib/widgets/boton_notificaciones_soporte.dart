@@ -5,7 +5,11 @@ import '../services/pqrs_bandeja_service.dart';
 import '../tema/cristal.dart';
 
 class BotonNotificacionesSoporte extends StatefulWidget {
-  const BotonNotificacionesSoporte({super.key});
+  const BotonNotificacionesSoporte({super.key}) : enMenu = false;
+
+  const BotonNotificacionesSoporte.enMenu({super.key}) : enMenu = true;
+
+  final bool enMenu;
 
   @override
   State<BotonNotificacionesSoporte> createState() =>
@@ -31,33 +35,61 @@ class _BotonNotificacionesSoporteState
               ? null
               : PqrsBandejaService.misSolicitudes(uid);
         }
-        if (uid == null) return const SizedBox.shrink();
+        if (uid == null) {
+          return widget.enMenu ? _contenido(0) : const SizedBox.shrink();
+        }
         return StreamBuilder<List<SolicitudBuzon>>(
           stream: _mensajes,
           key: ValueKey(uid),
           builder: (context, snapshot) {
             final nuevas =
                 snapshot.data?.where((mensaje) => mensaje.sinLeer).length ?? 0;
-            return IconButton(
-              tooltip: nuevas == 0
-                  ? 'Mensajes de soporte'
-                  : 'Soporte · $nuevas sin leer',
-              icon: Badge(
-                isLabelVisible: nuevas > 0,
-                label: Text(nuevas > 99 ? '99+' : '$nuevas'),
-                child: Icon(
-                  nuevas == 0
-                      ? Icons.mark_email_read_outlined
-                      : Icons.mark_email_unread_rounded,
-                  color: nuevas == 0 ? Cristal.texto : Cristal.dorado,
-                ),
-              ),
-              onPressed: () =>
-                  Navigator.of(context).pushNamed('/mis-solicitudes'),
-            );
+            return _contenido(nuevas);
           },
         );
       },
+    );
+  }
+
+  Widget _contenido(int nuevas) {
+    final aviso = Badge(
+      isLabelVisible: nuevas > 0,
+      label: Text(nuevas > 99 ? '99+' : '$nuevas'),
+      child: Icon(
+        nuevas == 0
+            ? Icons.mark_email_read_outlined
+            : Icons.mark_email_unread_rounded,
+        size: 18,
+        color: nuevas == 0 ? Cristal.texto : Cristal.dorado,
+      ),
+    );
+    if (widget.enMenu) {
+      return Row(
+        children: [
+          aviso,
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              'Mensajes de soporte',
+              style: TextStyle(
+                color: Cristal.texto,
+                fontSize: 13.3,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return IconButton(
+      tooltip: nuevas == 0
+          ? 'Mensajes de soporte'
+          : 'Soporte · $nuevas sin leer',
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+      padding: EdgeInsets.zero,
+      icon: aviso,
+      onPressed: () => Navigator.of(context).pushNamed('/mis-solicitudes'),
     );
   }
 }

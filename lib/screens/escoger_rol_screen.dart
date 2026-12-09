@@ -342,6 +342,9 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
   /// Roles en el orden del catálogo, con los subroles de un grupo reunidos
   /// en una sola tarjeta.
   List<RolPaqueteConfig> get _tarjetas {
+    if (PaymentService.modulosRestringidos) {
+      return PaymentService.obtenerRolesHabilitados();
+    }
     final lista = <RolPaqueteConfig>[];
     for (final rol in PaymentService.obtenerCatalogoRoles()) {
       if (rol.grupo == AdminConfiguracionRolesYPagos.grupoSupervision) {
@@ -441,6 +444,10 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
   }
 
   Future<void> _seleccionarRol(RolPaqueteConfig rol) async {
+    if (PaymentService.modulosRestringidos &&
+        !PaymentService.permiteRolPublico(rol.id)) {
+      return;
+    }
     if (_esGrupo(rol)) {
       await _escogerSubrol();
       return;
@@ -631,7 +638,9 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                           ),
                           SizedBox(height: isMobile ? 16 : 22),
                           Text(
-                            widget.modoAcumularRol
+                            PaymentService.modulosRestringidos
+                                ? 'Conoce el Plan Persona'
+                                : widget.modoAcumularRol
                                 ? 'Acumula un nuevo rol\nen tu cuenta actual'
                                 : 'Elige el rol con el que\nquieres continuar',
                             textAlign: TextAlign.center,
@@ -645,7 +654,9 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            widget.modoAcumularRol
+                            PaymentService.modulosRestringidos
+                                ? 'Explora la contratación pública con 30 días gratis. Crea tu cuenta sin tarjeta.'
+                                : widget.modoAcumularRol
                                 ? 'Tus roles actuales (${AuthService.getActiveUserRoleDisplayLabel()}) se conservarán intactos.\nAl confirmar el pago en Wompi, el nuevo rol se sumará automáticamente sin cerrar tu sesión.'
                                 : 'Prueba los planes de pago 30 días gratis. Crea tu cuenta sin tarjeta y suscríbete cuando quieras.',
                             textAlign: TextAlign.center,
@@ -696,7 +707,16 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                           SizedBox(height: isMobile ? 22 : 32),
 
                           // 4 Tarjetas de Rol idénticas a la foto con su ilustración original y su precio
-                          if (isDesktop)
+                          if (PaymentService.modulosRestringidos)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 620),
+                              child: _buildRoleCard(
+                                rol: roles.single,
+                                isMobile: true,
+                                mostrarBeneficios: true,
+                              ),
+                            )
+                          else if (isDesktop)
                             IntrinsicHeight(
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -809,6 +829,7 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
     required RolPaqueteConfig rol,
     required bool isMobile,
     bool precioDebajo = false,
+    bool mostrarBeneficios = false,
   }) {
     final bool isPersona = rol.id == 'persona';
     // La cuenta puede sumar cada perfil por separado.
@@ -875,7 +896,7 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(15),
                   child: AspectRatio(
-                    aspectRatio: 184 / 150,
+                    aspectRatio: mostrarBeneficios ? 2.6 : 184 / 150,
                     child: IlustracionRol(rolId: rol.id),
                   ),
                 ),
@@ -959,7 +980,7 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                 // Descripción del rol (con "Consulta" en negrita para Persona como en la foto)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: isPersona
+                  child: isPersona && !mostrarBeneficios
                       ? Text.rich(
                           TextSpan(
                             style: TextStyle(
@@ -992,6 +1013,33 @@ class _EscogerRolScreenState extends State<EscogerRolScreen> {
                           ),
                         ),
                 ),
+                if (mostrarBeneficios) ...[
+                  const SizedBox(height: 14),
+                  for (final beneficio in rol.beneficiosPrincipales)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.check_circle_outline,
+                            size: 17,
+                            color: luz,
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              beneficio,
+                              style: TextStyle(
+                                color: Cristal.texto,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
 
                 if (!isMobile) const Spacer() else const SizedBox(height: 18),
                 const SizedBox(height: 16),

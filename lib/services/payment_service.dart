@@ -23,8 +23,8 @@ abstract final class AdminConfiguracionRolesYPagos {
       id: 'persona',
       nombre: 'Persona',
       nombrePlan: 'Plan Persona',
-      etiquetaDestacada: 'Más común',
-      descripcionCorta: 'Consulta información de contratos, entidades, contratistas y más. Ideal para usuarios individuales.',
+      etiquetaDestacada: null,
+      descripcionCorta: 'Consulta y compara la contratación pública de Colombia con datos de SECOP I y II.',
       precioCop: 14850,
       habilitadoParaRegistro: true,
       colorPrimarioHex: 0xFFF5B82E,
@@ -33,9 +33,10 @@ abstract final class AdminConfiguracionRolesYPagos {
       // Solo lo que la app hace hoy: anunciar funciones que no existen en un
       // plan que se cobra es publicidad engañosa (Ley 1480 de 2011, art. 30).
       beneficiosPrincipales: <String>[
-        'Consulta de contratos y entidades en tiempo real (SECOP II)',
-        'Perfil de cada contratista con su historial de contratos',
-        'Alertas de contratos nuevos de las entidades y contratistas que sigues',
+        'Busca contratos y procesos por entidad, contratista o número de referencia',
+        'Consulta cuánto ha contratado cada proveedor y con qué entidades',
+        'Compara entidades, revisa alertas y descarga reportes en PDF',
+        'Sigue entidades y contratistas para ver sus contratos nuevos',
       ],
       todosLosBeneficios: <String>[
         'Búsqueda de contratos públicos en todo el país',
@@ -49,7 +50,6 @@ abstract final class AdminConfiguracionRolesYPagos {
         'Guardado de contratos y contratistas en Favoritos',
         'Alertas de contratos nuevos de las entidades y contratistas que sigues, guardadas en tu cuenta',
         'Pagos registrados en SECOP II de cada contrato y de cada entidad',
-        'Acumulable con el rol Equipo jurídico entidad y demás paquetes',
       ],
       permisosPlataforma: <String>[
         'inicio',
@@ -314,6 +314,19 @@ class RolPaqueteConfig {
 }
 
 abstract final class PaymentService {
+  // Coordinar esta disponibilidad con functions/planes.mjs y firestore.rules.
+  static const modulosRestringidos = true;
+
+  static bool permiteRolPublico(String rolId) {
+    if (modulosRestringidos && rolId != 'persona') return false;
+    return AdminConfiguracionRolesYPagos.catalogoRoles.any(
+      (r) => r.id == rolId && r.habilitadoParaRegistro,
+    );
+  }
+
+  static String rolPublico(String? rolId) =>
+      modulosRestringidos ? 'persona' : normalizarRolId(rolId);
+
   /// Subroles de un grupo (por ejemplo Supervisor y Contratista).
   static List<RolPaqueteConfig> subrolesDe(String grupo) =>
       AdminConfiguracionRolesYPagos.catalogoRoles
@@ -328,7 +341,7 @@ abstract final class PaymentService {
   /// Retorna únicamente los roles actualmente habilitados para compra/activación.
   static List<RolPaqueteConfig> obtenerRolesHabilitados() {
     return AdminConfiguracionRolesYPagos.catalogoRoles
-        .where((r) => r.habilitadoParaRegistro)
+        .where((r) => permiteRolPublico(r.id))
         .toList();
   }
 

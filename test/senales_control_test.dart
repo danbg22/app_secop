@@ -35,4 +35,41 @@ void main() {
     expect(s.contratos, isEmpty);
     expect(s.valor, 1500000);
   });
+
+  test('la consulta de una entidad admite solo variantes de su NIT', () async {
+    SenalesService.fijas = [
+      for (final (id, nit, regla) in [
+        ('original', '892300548', 'plazo_vencido'),
+        ('conDV', '8923005488', 'plazo_vencido'),
+        ('conGuion', '892300548-8', 'sin_supervisor'),
+        ('conPuntos', '892.300.548-8', 'sin_supervisor'),
+        ('otraEntidad', '892300285', 'plazo_vencido'),
+        ('sinNit', '', 'plazo_vencido'),
+      ])
+        SenalDetectada.desdeMapa(id, {
+          'nitEntidad': nit,
+          'regla': regla,
+          'fechaFirma': DateTime.utc(2026, 12, 1, 12),
+        }),
+    ];
+    addTearDown(() => SenalesService.fijas = null);
+
+    final porRegla = await SenalesService.pagina(
+      nitEntidad: '892.300.548-8',
+      regla: 'plazo_vencido',
+      anio: 2026,
+    );
+    expect(porRegla.senales.map((s) => s.id), ['original', 'conDV']);
+
+    final todas = await SenalesService.pagina(nitEntidad: '892300548');
+    expect(todas.senales.map((s) => s.id), [
+      'original',
+      'conDV',
+      'conGuion',
+      'conPuntos',
+    ]);
+
+    final sinIdentificar = await SenalesService.pagina(nitEntidad: '');
+    expect(sinIdentificar.senales, isEmpty);
+  });
 }

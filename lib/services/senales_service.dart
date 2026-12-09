@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import '../utils/nit.dart';
+
 /// Señal de control guardada por la revisión diaria (`generarSenales`).
 class SenalDetectada {
   const SenalDetectada({
@@ -124,6 +126,10 @@ class SenalesService {
     DocumentSnapshot<Map<String, dynamic>>? despues,
     int limite = tamanoPagina,
   }) async {
+    final nits = nitEntidad == null ? null : _variantesNitEntidad(nitEntidad);
+    if (nits?.isEmpty ?? false) {
+      return const PaginaSenales([], null, hayMas: false);
+    }
     final prueba = fijas;
     if (prueba != null) {
       final filtradas = prueba
@@ -131,14 +137,14 @@ class SenalesService {
             (s) =>
                 (departamento == null || s.departamento == departamento) &&
                 (regla == null || s.regla == regla) &&
-                (nitEntidad == null || s.nitEntidad == nitEntidad) &&
+                (nits == null || nits.contains(s.nitEntidad)) &&
                 (anio == null || s.diaFirma?.year == anio),
           )
           .toList();
       return PaginaSenales(filtradas, null, hayMas: false);
     }
     Query<Map<String, dynamic>> q = _coleccion;
-    if (nitEntidad != null) q = q.where('nitEntidad', isEqualTo: nitEntidad);
+    if (nits != null) q = q.where('nitEntidad', whereIn: nits);
     if (departamento != null) {
       q = q.where('departamento', isEqualTo: departamento);
     }
@@ -162,6 +168,23 @@ class SenalesService {
       r.docs.isEmpty ? despues : r.docs.last,
       hayMas: r.docs.length == limite,
     );
+  }
+
+  static List<String> _variantesNitEntidad(String entrada) {
+    final nit = entrada.trim();
+    if (!RegExp(r'^\d[\d. -]*$').hasMatch(nit)) return const [];
+    final formas = Nit.formasNumericas(nit);
+    final base = formas.firstOrNull;
+    if (base == null || base.length < 8 || base.length > 10) return const [];
+    if (base.length != 9) return {...formas, nit}.toList();
+    final puntos =
+        '${base.substring(0, 3)}.${base.substring(3, 6)}.${base.substring(6)}';
+    return {
+      ...Nit.formas(base),
+      puntos,
+      '$puntos-${Nit.digitoVerificacion(base)}',
+      nit,
+    }.toList();
   }
 
   /// Fecha de la última revisión diaria, o null si aún no ha corrido.

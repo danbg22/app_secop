@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'payment_service.dart';
 import 'security_service.dart';
 
 abstract final class RegistroCedula {
@@ -24,6 +25,9 @@ abstract final class RegistroCedula {
     required String rol,
     Map<String, dynamic> datos = const {},
   }) async {
+    if (!PaymentService.permiteRolPublico(rol)) {
+      throw const RegistroCedulaException('Este plan no está disponible.');
+    }
     final documento = normalizar(cedula);
     if (documento.isEmpty) {
       throw const RegistroCedulaException(

@@ -54,11 +54,17 @@ test('la renovación reclama un cobro por ciclo y respeta cancelaciones', { skip
   });
   const ref = cobros.suscripciones.doc(sha256(`${uid}:${rol}`));
   const refTemprano = cobros.suscripciones.doc(sha256(`${temprano}:${rol}`));
+  const privado = randomUUID();
+  const refPrivado = cobros.suscripciones.doc(sha256(`${privado}:equipo_juridico`));
   const base = { rol, correo: 'pruebas@example.com', ambiente: 'test', centavos: 10000, estado: 'activa', fuente: 99 };
   const tempranoHasta = Timestamp.fromMillis(Date.now() + 2 * DIA);
   const tardeHasta = Timestamp.fromMillis(Date.now() + DIA / 2);
   await refTemprano.set({ ...base, uid: temprano, vencimiento: tempranoHasta, proximo: tempranoHasta });
   await ref.set({ ...base, uid, vencimiento: tardeHasta, proximo: tardeHasta });
+  await refPrivado.set({
+    ...base, uid: privado, rol: 'equipo_juridico',
+    vencimiento: Timestamp.now(), proximo: Timestamp.now(),
+  });
 
   assert.equal((await cobros.cancelar(temprano, rol)).estado, 'cancelada');
   assert.equal((await cobros.cancelar(uid, rol)).cancelaDespues, true);
@@ -77,6 +83,8 @@ test('la renovación reclama un cobro por ciclo y respeta cancelaciones', { skip
   });
   await Promise.all([cobros.ejecutar(() => {}), cobros.ejecutar(() => {})]);
   assert.equal(envios, 1);
+  assert.equal((await refPrivado.get()).data().estado, 'pausada');
+  assert.equal((await refPrivado.get()).data().proximo, null);
   const avance = (await ref.get()).data();
   assert.equal(avance.estado, 'verificando');
   assert.equal(avance.idProveedor, '123-pago-fixture');

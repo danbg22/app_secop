@@ -6,12 +6,13 @@ import 'package:intl/intl.dart';
 import '../services/auth_service.dart';
 import '../services/consent_service.dart';
 import '../services/juridico_contratacion_service.dart';
+import '../services/payment_service.dart';
 import '../utils/document_file_picker.dart';
 import 'gestion_contractual/estilo_contractual.dart';
 import 'supervision/informes_contratista_view.dart';
 import '../tema/cristal.dart';
 
-class PortalContratistaInvitadoScreen extends StatefulWidget {
+class PortalContratistaInvitadoScreen extends StatelessWidget {
   const PortalContratistaInvitadoScreen({
     super.key,
     required this.token,
@@ -30,12 +31,54 @@ class PortalContratistaInvitadoScreen extends StatefulWidget {
   final ValueChanged<ExpedienteContratoPs>? alIngresar;
 
   @override
-  State<PortalContratistaInvitadoScreen> createState() =>
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AuthService.authStateVersion,
+    builder: (context, _) {
+      if (PaymentService.modulosRestringidos &&
+          !AuthService.isActiveUserAdmin) {
+        return Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Este enlace no está disponible.'),
+                TextButton(
+                  onPressed: () =>
+                      Navigator.of(context).pushReplacementNamed('/portada'),
+                  child: const Text('Volver a Contrata Legal'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      return _PortalContratistaActivo(
+        token: token,
+        desdeCuenta: desdeCuenta,
+        alIngresar: alIngresar,
+      );
+    },
+  );
+}
+
+class _PortalContratistaActivo extends StatefulWidget {
+  const _PortalContratistaActivo({
+    required this.token,
+    required this.desdeCuenta,
+    required this.alIngresar,
+  });
+
+  final String token;
+  final bool desdeCuenta;
+  final ValueChanged<ExpedienteContratoPs>? alIngresar;
+
+  @override
+  State<_PortalContratistaActivo> createState() =>
       _PortalContratistaInvitadoScreenState();
 }
 
 class _PortalContratistaInvitadoScreenState
-    extends State<PortalContratistaInvitadoScreen> {
+    extends State<_PortalContratistaActivo> {
   final NumberFormat _monedaFormat = NumberFormat.currency(
     locale: 'es_CO',
     symbol: r'$',

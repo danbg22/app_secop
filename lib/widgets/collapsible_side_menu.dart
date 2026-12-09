@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import '../services/payment_service.dart';
 import '../services/seguimiento_service.dart';
 import 'custom_app_bar.dart';
 import 'boton_notificaciones_soporte.dart';
@@ -29,8 +30,12 @@ class CollapsibleSideMenu extends StatelessWidget {
   final VoidCallback onLogout;
 
   static final _contraido = ValueNotifier<bool>(false);
+  static final _perfilDesplegado = ValueNotifier<bool>(false);
 
-  static void reiniciarParaSesion() => _contraido.value = false;
+  static void reiniciarParaSesion() {
+    _contraido.value = false;
+    _perfilDesplegado.value = false;
+  }
 
   static void _cambiarTamanio() => _contraido.value = !_contraido.value;
 
@@ -53,7 +58,8 @@ class CollapsibleSideMenu extends StatelessWidget {
       icono: Icons.assignment_turned_in_outlined,
     ),
     MenuOptionItem(titulo: 'Procesos', icono: Icons.pending_actions_outlined),
-    MenuOptionItem(titulo: 'Mensajes de soporte', icono: Icons.inbox_outlined),
+    MenuOptionItem(titulo: 'Bandeja de soporte', icono: Icons.inbox_outlined),
+    MenuOptionItem(titulo: 'Seguimiento', icono: Icons.visibility_outlined),
   ];
 
   static const int indiceProcesos = 11;
@@ -62,8 +68,8 @@ class CollapsibleSideMenu extends StatelessWidget {
   /// Sección del rol Supervisión de contratos (Supervisor o Contratista).
   static const int indiceSupervision = 10;
 
-  /// Contratos nuevos de las entidades y contratistas que la persona sigue.
   static const int indiceAlertas = 6;
+  static const int indiceSeguimiento = 13;
 
   /// El usuario tiene alguno de los subroles de Supervisión de contratos.
   static bool get tieneSupervision =>
@@ -74,31 +80,41 @@ class CollapsibleSideMenu extends StatelessWidget {
   /// Calcula dinámicamente las secciones habilitadas según los roles pagados y acumulados.
   static List<int> obtenerIndicesVisiblesPorRol() {
     final tienePersona = AuthService.hasActiveRole('persona');
-    final tieneJuridico = AuthService.hasActiveRole('equipo_juridico');
+    final admin = AuthService.isActiveUserAdmin;
+    final modulosDisponibles = admin || !PaymentService.modulosRestringidos;
     final indices = <int>[];
     if (tienePersona) {
-      indices.addAll(const <int>[0, 2, 3, 4, indiceProcesos, indiceAlertas, 7]);
+      indices.addAll(const <int>[
+        0,
+        2,
+        3,
+        4,
+        indiceProcesos,
+        indiceAlertas,
+        indiceSeguimiento,
+        7,
+      ]);
     }
-    if (tieneJuridico) {
-      indices.add(8);
+    if (modulosDisponibles) {
+      if (AuthService.hasActiveRole('equipo_juridico')) indices.add(8);
+      if (AuthService.hasActiveRole('empresa_licitante')) indices.add(9);
+      if (tieneSupervision) indices.add(indiceSupervision);
     }
-    if (AuthService.hasActiveRole('empresa_licitante')) {
-      indices.add(9);
-    }
-    // Supervisión de contratos solo habilita su propia sección.
-    if (tieneSupervision) {
-      indices.add(indiceSupervision);
-    }
-    if (AuthService.isActiveUserAdmin) indices.add(indiceSoporteAdmin);
+    if (admin) indices.add(indiceSoporteAdmin);
     if (indices.isEmpty) {
       indices.addAll(const <int>[0, 2, 3, 4, 7]);
     }
     return indices;
   }
 
-  void _showHelpDialog(BuildContext context) {
-    AyudaPlataforma.mostrar(context);
-  }
+  Widget _botonAyuda(BuildContext context) => IconButton(
+    tooltip: 'Ayuda',
+    icon: const Icon(Icons.help_outline_rounded, size: 17),
+    visualDensity: VisualDensity.compact,
+    constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+    padding: EdgeInsets.zero,
+    onPressed: () => AyudaPlataforma.mostrar(context),
+  );
 
   /// Renderiza únicamente el isotipo del mapa de Colombia con lupa (sin el texto "Contrata Legal")
   /// ajustado exactamente al tamaño de los íconos de la barra contraída (38x40).
@@ -128,7 +144,11 @@ class CollapsibleSideMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AuthService.authStateVersion, _contraido]),
+      listenable: Listenable.merge([
+        AuthService.authStateVersion,
+        _contraido,
+        _perfilDesplegado,
+      ]),
       builder: (context, _) {
         final isCollapsed = _contraido.value;
         final String fullName = AuthService.getActiveUserDisplayName();
@@ -139,9 +159,7 @@ class CollapsibleSideMenu extends StatelessWidget {
             ? fullName[0].toUpperCase()
             : 'U';
 
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
+        final menu = Container(
           width: isCollapsed ? 68 : 240,
           // El menú es un panel de vidrio que flota sobre el fondo.
           padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
@@ -231,7 +249,7 @@ class CollapsibleSideMenu extends StatelessWidget {
                     if (!isCollapsed) const _RotuloGrupo('MENÚ PRINCIPAL'),
                     Expanded(
                       // También se redibuja cuando cambian las novedades de
-                      // lo que la persona sigue (número junto a Alertas).
+                      // lo que la persona sigue (número junto a Seguimiento).
                       child: ListenableBuilder(
                         listenable: SeguimientoService.cambios,
                         builder: (context, _) {
@@ -286,7 +304,8 @@ class CollapsibleSideMenu extends StatelessWidget {
                                               icono: icono,
                                               titulo: opcion.titulo,
                                               seleccionado: seleccionado,
-                                              insignia: index == indiceAlertas
+                                              insignia:
+                                                  index == indiceSeguimiento
                                                   ? SeguimientoService
                                                         .totalNuevos
                                                   : 0,
@@ -354,7 +373,7 @@ class CollapsibleSideMenu extends StatelessWidget {
                                         icono: icono,
                                         titulo: opcion.titulo,
                                         seleccionado: seleccionado,
-                                        insignia: index == indiceAlertas
+                                        insignia: index == indiceSeguimiento
                                             ? SeguimientoService.totalNuevos
                                             : 0,
                                         onTap: () => onItemSelected(index),
@@ -368,32 +387,12 @@ class CollapsibleSideMenu extends StatelessWidget {
                         },
                       ),
                     ),
-                    const Center(child: BotonNotificacionesSoporte()),
                     if (isCollapsed) ...[
                       const InterruptorModo(compacto: true),
-                      const SizedBox(height: 6),
-                      _SideMenuHoverBubble(
-                        key: const ValueKey('help-bubble'),
-                        label: '¿Necesitas ayuda?',
-                        child: InkWell(
-                          onTap: () => _showHelpDialog(context),
-                          borderRadius: BorderRadius.circular(12),
-                          hoverDuration: Cristal.micro,
-                          child: SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: Icon(
-                              Icons.help_outline_rounded,
-                              color: Cristal.texto,
-                              size: 22,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
+                      _botonAyuda(context),
                       _SideMenuHoverBubble(
                         key: const ValueKey('profile-bubble'),
-                        label: fullName,
+                        label: 'Opciones de cuenta',
                         child: PopupMenuButton<String>(
                           tooltip: '',
                           onSelected: (value) =>
@@ -407,117 +406,21 @@ class CollapsibleSideMenu extends StatelessWidget {
                                 fullName: fullName,
                                 email: email,
                               ),
-                          child: CircleAvatar(
-                            radius: 17,
-                            backgroundImage: avatarImage,
-                            backgroundColor: Cristal.avatar,
-                            foregroundColor: Cristal.blanco,
-                            child: avatarImage == null
-                                ? Text(
-                                    initial,
-                                    style: TextStyle(
-                                      color: Cristal.blanco,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                  )
-                                : null,
-                          ),
+                          child: _avatarPerfil(avatarImage, initial),
                         ),
                       ),
-                    ] else ...[
-                      PanelCristal(
-                        onTap: () => Navigator.of(context).pushNamed('/planes'),
-                        radio: Cristal.radioCampo,
-                        color: Cristal.doradoVidrio,
-                        colorEncima: const Color(0x4DFFC53D),
-                        colorBorde: Cristal.doradoBorde,
-                        colorBordeEncima: Cristal.dorado,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 9,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.add_moderator_rounded,
-                              color: Cristal.dorado,
-                              size: 18,
-                            ),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Acumular otro rol (+)',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Cristal.texto,
-                                  fontSize: 12.2,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      PanelCristal(
-                        onTap: () => _showHelpDialog(context),
-                        radio: Cristal.radioAviso,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.sms_outlined,
-                              color: Cristal.texto,
-                              size: 21,
-                            ),
-                            SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '¿Necesitas ayuda?',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Cristal.texto,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'Chat con nosotros',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Cristal.textoSuave,
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(width: 4),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              color: Cristal.textoSuave,
-                              size: 18,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
+                    ] else
                       _TarjetaPerfil(
                         nombre: fullName,
-                        rol: AuthService.getActiveUserRoleDisplayLabel(),
+                        rol: AuthService.isActiveUserAdmin
+                            ? 'Administrador'
+                            : AuthService.getActiveUserRoleDisplayLabel(),
                         avatar: avatarImage,
                         inicial: initial,
+                        desplegada: _perfilDesplegado.value,
+                        onCambiar: () =>
+                            _perfilDesplegado.value = !_perfilDesplegado.value,
+                        ayuda: _botonAyuda(context),
                         onPerfil: () =>
                             CustomUserHeaderActions.handleMenuSelection(
                               context: context,
@@ -530,24 +433,17 @@ class CollapsibleSideMenu extends StatelessWidget {
                               onLogout: onLogout,
                             ),
                       ),
-                      const SizedBox(height: 12),
-                      Padding(
-                        padding: EdgeInsets.only(left: 6),
-                        child: Text(
-                          'Contrata Legal\n© 2026. Todos los derechos\nreservados.',
-                          style: TextStyle(
-                            color: Cristal.textoSuave,
-                            fontSize: 10.5,
-                            height: 1.35,
-                          ),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
             ),
           ),
+        );
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.centerLeft,
+          child: menu,
         );
       },
     );
@@ -964,6 +860,9 @@ class _TarjetaPerfil extends StatelessWidget {
     required this.rol,
     required this.avatar,
     required this.inicial,
+    required this.desplegada,
+    required this.onCambiar,
+    required this.ayuda,
     required this.onPerfil,
     required this.onCerrarSesion,
   });
@@ -972,6 +871,9 @@ class _TarjetaPerfil extends StatelessWidget {
   final String rol;
   final ImageProvider<Object>? avatar;
   final String inicial;
+  final bool desplegada;
+  final VoidCallback onCambiar;
+  final Widget ayuda;
   final VoidCallback onPerfil;
   final VoidCallback onCerrarSesion;
 
@@ -990,93 +892,122 @@ class _TarjetaPerfil extends StatelessWidget {
     const estiloTexto = TextStyle(fontSize: 12, fontWeight: FontWeight.w700);
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      padding: const EdgeInsets.all(5),
       decoration: Cristal.vidrioDeco(radio: Cristal.radioAviso),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 19,
-                backgroundImage: avatar,
-                backgroundColor: Cristal.avatar,
-                child: avatar == null
-                    ? Text(
-                        inicial,
-                        style: TextStyle(
-                          color: Cristal.blanco,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14,
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      nombre,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Cristal.texto,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        height: 1.2,
+                child: Tooltip(
+                  message: desplegada ? 'Recoger perfil' : 'Desplegar perfil',
+                  child: InkWell(
+                    onTap: onCambiar,
+                    borderRadius: BorderRadius.circular(10),
+                    hoverDuration: Cristal.micro,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        children: [
+                          _avatarPerfil(avatar, inicial),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              nombre,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Cristal.texto,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            desplegada
+                                ? Icons.expand_less_rounded
+                                : Icons.expand_more_rounded,
+                            size: 16,
+                            color: Cristal.textoMedio,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 2),
+                  ),
+                ),
+              ),
+              ayuda,
+              const BotonNotificacionesSoporte(),
+            ],
+          ),
+          if (desplegada)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(5, 2, 5, 5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (rol.isNotEmpty) ...[
                     Text(
                       rol,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Cristal.textoSuave,
                         fontSize: 11.3,
-                        height: 1.25,
                       ),
                     ),
+                    const SizedBox(height: 8),
                   ],
-                ),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: AppInstalable.disponible,
+                    builder: (context, disponible, _) => disponible
+                        ? Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: BotonInstalarApp(
+                              estilo: estiloBoton,
+                              textoEstilo: estiloTexto,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: onPerfil,
+                    style: estiloBoton,
+                    icon: const Icon(Icons.person_outline_rounded, size: 15),
+                    label: const Text('Mi perfil', style: estiloTexto),
+                  ),
+                  const SizedBox(height: 6),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).pushNamed('/planes'),
+                    style: estiloBoton,
+                    icon: const Icon(Icons.receipt_long_outlined, size: 15),
+                    label: const Text('Mi suscripción', style: estiloTexto),
+                  ),
+                  const SizedBox(height: 6),
+                  OutlinedButton.icon(
+                    onPressed: onCerrarSesion,
+                    style: estiloBoton,
+                    icon: const Icon(Icons.logout_rounded, size: 15),
+                    label: const Text('Cerrar sesión', style: estiloTexto),
+                  ),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ValueListenableBuilder<bool>(
-                valueListenable: AppInstalable.disponible,
-                builder: (context, disponible, _) => disponible
-                    ? Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: BotonInstalarApp(
-                          estilo: estiloBoton,
-                          textoEstilo: estiloTexto,
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              OutlinedButton.icon(
-                onPressed: onPerfil,
-                style: estiloBoton,
-                icon: const Icon(Icons.person_outline_rounded, size: 15),
-                label: const Text('Mi perfil', style: estiloTexto),
-              ),
-              const SizedBox(height: 6),
-              OutlinedButton.icon(
-                onPressed: onCerrarSesion,
-                style: estiloBoton,
-                icon: const Icon(Icons.logout_rounded, size: 15),
-                label: const Text('Cerrar sesión', style: estiloTexto),
-              ),
-            ],
-          ),
+            ),
         ],
       ),
     );
   }
 }
+
+Widget _avatarPerfil(ImageProvider<Object>? imagen, String inicial) =>
+    CircleAvatar(
+      radius: 15,
+      backgroundImage: imagen,
+      backgroundColor: Cristal.avatar,
+      foregroundColor: Cristal.blanco,
+      child: imagen == null
+          ? Text(inicial, style: const TextStyle(fontWeight: FontWeight.w800))
+          : null,
+    );

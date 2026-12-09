@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { DIA, PRECIOS_CENTAVOS, esPlanPago, sha256 } from './planes.mjs';
+import { DIA, PRECIOS_CENTAVOS, esPlanPago, esPlanDisponiblePublico, sha256 } from './planes.mjs';
 
 const MINUTO = 60000;
 const minutos = (n) => Timestamp.fromMillis(Date.now() + n * MINUTO);
@@ -48,7 +48,7 @@ export function renovaciones({ db, wompi, privada, integridad, retorno, endpoint
   }
 
   async function iniciar(uid, correo, rol, cuenta) {
-    if (!esPlanPago(rol) || !correo || !cuenta || cuenta.historicos?.includes(rol)) {
+    if (!esPlanDisponiblePublico(rol) || !correo || !cuenta || cuenta.historicos?.includes(rol)) {
       throw new HttpsError('failed-precondition', 'Este plan no requiere una renovación nueva.');
     }
     await verificarPagoManual(uid, rol);
@@ -74,7 +74,9 @@ export function renovaciones({ db, wompi, privada, integridad, retorno, endpoint
 
   async function estado(uid) {
     const docs = await suscripciones.where('uid', '==', uid).get();
-    return Object.fromEntries(docs.docs.map((doc) => [doc.data().rol, datosPublicos(doc.data())]));
+    return Object.fromEntries(docs.docs.map((doc) => doc.data())
+      .filter(({ rol }) => esPlanDisponiblePublico(rol))
+      .map((doc) => [doc.rol, datosPublicos(doc)]));
   }
 
   async function cancelar(uid, rol) {
@@ -121,7 +123,8 @@ export function renovaciones({ db, wompi, privada, integridad, retorno, endpoint
     const ref = intentos.doc(id);
     const original = (await ref.get()).data();
     const { llave, ambiente } = wompi();
-    if (!original?.checkoutRecurrente || original.ambiente !== ambiente ||
+    if (!original?.checkoutRecurrente || !esPlanDisponiblePublico(original.rol) ||
+        original.ambiente !== ambiente ||
         ms(original.venceSesion) <= Date.now() || original.tokenRecibido) {
       if (req.method !== 'GET') return res.sendStatus(410);
       const volver = await enlaceRetorno();
@@ -275,6 +278,13 @@ export function renovaciones({ db, wompi, privada, integridad, retorno, endpoint
     const trabajo = await db.runTransaction(async (tx) => {
       const doc = (await tx.get(ref)).data();
       if (!doc || ms(doc.proximo) > Date.now() || !doc.proximo) return null;
+      // La pausa conserva el mandato y la evidencia de cobros anteriores.
+      // Un cobro que Wompi ya recibió sí puede consultarse hasta que termine.
+      if (!esPlanDisponiblePublico(doc.rol) &&
+          !(doc.estado === 'verificando' && doc.idProveedor)) {
+        tx.update(ref, { estado: 'pausada', proximo: null });
+        return null;
+      }
       if (doc.estado === 'registrando') {
         tx.update(ref, { estado: 'fallida', proximo: null });
         return null;
@@ -347,9 +357,10 @@ export function renovaciones({ db, wompi, privada, integridad, retorno, endpoint
     if (!ref || doc?.pendiente !== pago.reference) return;
     if (pago.status === 'APPROVED') {
       const cancelada = doc.cancelaDespues === true;
+      const renovar = !cancelada && esPlanDisponiblePublico(doc.rol);
       tx.update(ref, {
-        estado: cancelada ? 'cancelada' : 'activa',
-        vencimiento: hasta, proximo: cancelada ? null : hasta,
+        estado: cancelada ? 'cancelada' : renovar ? 'activa' : 'pausada',
+        vencimiento: hasta, proximo: renovar ? hasta : null,
         pendiente: null, idProveedor: null, envios: 0,
       });
     } else if (terminales.has(pago.status)) {

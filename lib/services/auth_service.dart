@@ -294,10 +294,9 @@ class AuthService {
   }
 
   /// Rol elegido durante el registro que está pendiente de activación en Wompi.
-  static String getPendingRegistrationRoleId() =>
-      PaymentService.normalizarRolId(
-        AccesoPlanes.estado?.rolInicial ?? _cachedPendingRoleId,
-      );
+  static String getPendingRegistrationRoleId() => PaymentService.rolPublico(
+    AccesoPlanes.estado?.rolInicial ?? _cachedPendingRoleId,
+  );
 
   /// Devuelve la lista de roles acumulados del usuario activo.
   /// Los roles de planes provienen de la vigencia confirmada por el servidor.
@@ -1358,6 +1357,9 @@ class AuthService {
     final selectedRolId = PaymentService.normalizarRolId(
       (userData['rol'] ?? userData['rolPrincipal'] ?? 'persona').toString(),
     );
+    if (!PaymentService.permiteRolPublico(selectedRolId)) {
+      throw const AuthServiceException('Este plan no está disponible.');
+    }
     // El servidor concede la prueba al plan elegido en el registro.
     const initialRoles = <String>[];
     final rolEtiqueta = PaymentService.formatearEtiquetaRolesAcumulados(
@@ -1609,6 +1611,9 @@ class AuthService {
   /// Permite a un usuario con pago inicial pendiente cambiar el paquete/rol
   /// que desea activar antes de pagar, manteniendo `pagoWompiPendiente = true`.
   static Future<void> updatePendingRegistrationRole(String rolId) async {
+    if (!PaymentService.permiteRolPublico(rolId)) {
+      throw const AuthServiceException('Este plan no está disponible.');
+    }
     final cleanEmail = getActiveUserEmail().trim().toLowerCase();
     if (cleanEmail.isEmpty) return;
     final cleanRol = PaymentService.normalizarRolId(rolId);
@@ -1653,6 +1658,9 @@ class AuthService {
   /// pasar por Wompi. En una cuenta recién creada es su primer rol; en una
   /// cuenta activa se suma a los que ya tiene.
   static Future<void> activarRolGratuito(String rolId) async {
+    if (!PaymentService.permiteRolPublico(rolId)) {
+      throw const AuthServiceException('Este plan no está disponible.');
+    }
     final rol = PaymentService.obtenerConfiguracionRol(rolId);
     final cleanRol = PaymentService.normalizarRolId(rolId);
     if (rol.id != cleanRol || !rol.esGratuito) {

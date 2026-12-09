@@ -6,7 +6,8 @@ import { defineBoolean, defineSecret, defineString } from 'firebase-functions/pa
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import {
-  PRECIOS_CENTAVOS, ROLES_GRATUITOS, esPlanPago, sha256,
+  PRECIOS_CENTAVOS, ROLES_GRATUITOS, MODULOS_RESTRINGIDOS, esPlanPago,
+  esPlanDisponiblePublico, sha256,
   vencimientoPrueba, sumarMesColombia, validarTransaccion, firmaEventoValida,
 } from './planes.mjs';
 
@@ -145,7 +146,7 @@ async function obtenerCuenta(uid, perfil) {
 
   const historicos = creacion < inicio || perfil.pagoWompiActivo === true
     ? await rolesHistoricos(uid, correo, perfil) : [];
-  const hasta = esPlanPago(rol) && historicos.length === 0
+  const hasta = esPlanDisponiblePublico(rol) && historicos.length === 0
     ? vencimientoPrueba(creacion, inicio) : null;
   const reclamos = [];
   if (hasta && correo) {
@@ -193,7 +194,7 @@ async function estado(uid, token, perfil, cuenta) {
     await accesos.doc(uid).update({ admin: false });
   }
   let equipo;
-  if (token.email_verified === true && correo) {
+  if (!MODULOS_RESTRINGIDOS && token.email_verified === true && correo) {
     const miembro = (await db.collection('miembros_equipo').doc(correo).get()).data();
     if (miembro?.estado === 'activo' && miembro.masterUid !== uid &&
         milisegundos(miembro.vigenteHasta) > Date.now()) {
@@ -214,14 +215,15 @@ async function estado(uid, token, perfil, cuenta) {
   }
   const ahora = Date.now();
   const roles = Object.keys(PRECIOS_CENTAVOS).filter((rol) =>
-    rolVigente({ ...cuenta, admin: false }, rol, ahora));
+    esPlanDisponiblePublico(rol) && rolVigente({ ...cuenta, admin: false }, rol, ahora));
   const tienePlanPropio = roles.length > 0;
   if (equipo > ahora && !roles.includes('equipo_juridico')) roles.push('equipo_juridico');
-  const pruebaHasta = milisegundos(cuenta?.pruebaHasta);
+  const pruebaRol = esPlanDisponiblePublico(cuenta?.pruebaRol) ? cuenta.pruebaRol : null;
+  const pruebaHasta = pruebaRol ? milisegundos(cuenta.pruebaHasta) : 0;
   const solicitado = perfil.rolSolicitadoRegistro;
-  const rolInicial = cuenta?.rolInicial ??
-    (esPlanPago(solicitado) || ROLES_GRATUITOS.includes(solicitado) ? solicitado : 'persona');
-  const gratis = tienePlanPropio || ROLES_GRATUITOS.includes(rolInicial)
+  const rolInicial = MODULOS_RESTRINGIDOS ? 'persona' : (cuenta?.rolInicial ??
+    (esPlanPago(solicitado) || ROLES_GRATUITOS.includes(solicitado) ? solicitado : 'persona'));
+  const gratis = !MODULOS_RESTRINGIDOS && (tienePlanPropio || ROLES_GRATUITOS.includes(rolInicial))
     ? ROLES_GRATUITOS.filter((rol) => Array.isArray(perfil.rolesActivos) && perfil.rolesActivos.includes(rol))
     : [];
   return {
@@ -229,13 +231,14 @@ async function estado(uid, token, perfil, cuenta) {
     roles: [...roles, ...gratis],
     preparando: !cuenta && roles.length === 0 && gratis.length === 0,
     rolInicial,
-    pruebaRol: cuenta?.pruebaRol,
+    pruebaRol,
     pruebaHasta,
     terminoPrueba: pruebaHasta > 0 && pruebaHasta <= ahora,
     graciaEquipoHasta: equipo ?? 0,
     pagadosHasta: Object.fromEntries(Object.entries(cuenta?.pagadosHasta ?? {})
+      .filter(([rol]) => esPlanDisponiblePublico(rol))
       .map(([rol, fecha]) => [rol, milisegundos(fecha)])),
-    historicos: cuenta?.historicos ?? [],
+    historicos: (cuenta?.historicos ?? []).filter(esPlanDisponiblePublico),
     esAdmin: false,
   };
 }
@@ -249,7 +252,7 @@ function vigenciaEquipo(cuenta) {
 }
 
 async function iniciarPago(uid, correo, rol, cuenta) {
-  if (!esPlanPago(rol) || !correo || !cuenta) {
+  if (!esPlanDisponiblePublico(rol) || !correo || !cuenta) {
     throw new HttpsError('failed-precondition', 'Completa primero el registro del plan.');
   }
   if (cuenta.historicos?.includes(rol) || milisegundos(cuenta.pagadosHasta?.[rol]) > Date.now()) {
@@ -368,13 +371,17 @@ export const accesoPlan = onCall({ ...opciones, secrets: [integridad, privada] }
   }
   if (accion === 'confirmarPago') return confirmarPago(id, uid);
   if (accion === 'cancelarRenovacion') return cobros.cancelar(uid, rol);
+  if (accion === 'iniciarPago' && !esPlanDisponiblePublico(rol)) {
+    throw new HttpsError('permission-denied', 'Este plan no está disponible.');
+  }
   const perfil = (await usuarios.doc(uid).get()).data() ?? {};
   if (perfil.cedulaVinculada !== true) {
     if (accion !== 'estado') {
       throw new HttpsError('failed-precondition', 'Vincula tu cédula antes de contratar un plan.');
     }
     return {
-      ahora: Date.now(), roles: [], rolInicial: perfil.rolInicialRegistro ?? 'persona',
+      ahora: Date.now(), roles: [],
+      rolInicial: MODULOS_RESTRINGIDOS ? 'persona' : (perfil.rolInicialRegistro ?? 'persona'),
       pruebaRol: null, pruebaHasta: 0, graciaEquipoHasta: 0, preparando: true,
       pagadosHasta: {}, historicos: [], esAdmin: false,
     };
@@ -414,9 +421,8 @@ export const eventosWompi = onRequest({ ...opciones, secrets: [eventos, privada]
   return res.sendStatus(200);
 });
 
-// Señales de control: cada día revisa los contratos de los últimos 60 días
-// y guarda los casos para revisar en `senales` (sección Alertas y pestaña
-// Control interno de cada entidad).
+// La revisión diaria guarda en `senales` los casos que muestran Alertas
+// y la pestaña Alertas de cada entidad.
 export const generarSenales = onSchedule({
   region: 'us-central1',
   schedule: 'every day 05:30',

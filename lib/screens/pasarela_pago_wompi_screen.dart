@@ -29,7 +29,9 @@ class _PasarelaPagoWompiScreenState extends State<PasarelaPagoWompiScreen> {
   String? _mensaje;
 
   RolPaqueteConfig get _plan => PaymentService.obtenerConfiguracionRol(
-    widget.rolId ?? AuthService.getPendingRegistrationRoleId(),
+    PaymentService.rolPublico(
+      widget.rolId ?? AuthService.getPendingRegistrationRoleId(),
+    ),
   );
 
   Future<void> _realizar(Future<void> Function() accion) async {

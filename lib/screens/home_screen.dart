@@ -4,7 +4,6 @@ import '../services/auth_service.dart';
 import '../services/seguimiento_service.dart';
 import '../utils/estado_vista.dart';
 import '../widgets/collapsible_side_menu.dart';
-import '../widgets/boton_notificaciones_soporte.dart';
 import '../widgets/ayuda_plataforma.dart';
 import '../widgets/user_profile_header_action.dart';
 import '../widgets/vigencia_plan_banner.dart';
@@ -18,6 +17,7 @@ import 'sections/equipo_juridico_section.dart';
 import 'sections/inicio_section.dart';
 import 'sections/oportunidades_paa_section.dart';
 import 'sections/alertas_section.dart';
+import 'sections/seguimiento_section.dart';
 import 'sections/supervision_contratos_section.dart';
 import '../tema/cristal.dart';
 
@@ -60,6 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
       3,
       4,
       CollapsibleSideMenu.indiceAlertas,
+      CollapsibleSideMenu.indiceSeguimiento,
       7,
       ...permitidos,
     ];
@@ -153,7 +154,9 @@ class _HomeScreenState extends State<HomeScreen> {
       case 4:
         return ContratistasSection(onLogout: _cerrarSesion);
       case CollapsibleSideMenu.indiceAlertas:
-        return Expanded(child: AlertasSection(onIrASeccion: _onItemTapped));
+        return const Expanded(child: AlertasSection());
+      case CollapsibleSideMenu.indiceSeguimiento:
+        return Expanded(child: SeguimientoSection(onIrASeccion: _onItemTapped));
       case 7:
         return Expanded(child: FavoritosScreen(onLogout: _cerrarSesion));
       case 8:
@@ -178,10 +181,10 @@ class _HomeScreenState extends State<HomeScreen> {
   BottomNavigationBarItem _buildMobileNavItem(int sectionIdx) {
     switch (sectionIdx) {
       case _indiceMas:
-        final alertasEnMas = _seccionesEnMas().contains(
-          CollapsibleSideMenu.indiceAlertas,
+        final seguimientoEnMas = _seccionesEnMas().contains(
+          CollapsibleSideMenu.indiceSeguimiento,
         );
-        final nuevos = alertasEnMas ? SeguimientoService.totalNuevos : 0;
+        final nuevos = seguimientoEnMas ? SeguimientoService.totalNuevos : 0;
         return BottomNavigationBarItem(
           icon: Badge(
             isLabelVisible: nuevos > 0,
@@ -234,15 +237,21 @@ class _HomeScreenState extends State<HomeScreen> {
           label: 'Contratistas',
         );
       case CollapsibleSideMenu.indiceAlertas:
+        return BottomNavigationBarItem(
+          icon: const Icon(Icons.notifications_none_rounded),
+          activeIcon: Icon(Icons.notifications_rounded, color: Cristal.dorado),
+          label: 'Alertas',
+        );
+      case CollapsibleSideMenu.indiceSeguimiento:
         final nuevos = SeguimientoService.totalNuevos;
         return BottomNavigationBarItem(
           icon: Badge(
             isLabelVisible: nuevos > 0,
             label: Text(nuevos > 99 ? '99+' : '$nuevos'),
-            child: const Icon(Icons.notifications_none_rounded),
+            child: const Icon(Icons.visibility_outlined),
           ),
-          activeIcon: Icon(Icons.notifications_rounded, color: Cristal.dorado),
-          label: 'Alertas',
+          activeIcon: Icon(Icons.visibility_rounded, color: Cristal.dorado),
+          label: 'Seguimiento',
         );
       case 7:
         return BottomNavigationBarItem(
@@ -284,7 +293,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ValueListenableBuilder<int>(
       valueListenable: AuthService.authStateVersion,
       builder: (context, _, _) => ListenableBuilder(
-        // El número de Alertas de la barra inferior.
+        // El número de novedades de Seguimiento en la barra inferior.
         listenable: SeguimientoService.cambios,
         builder: (context, _) => _construir(context),
       ),
@@ -304,7 +313,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ListTile(
                 leading: Icon(CollapsibleSideMenu.opcionesMenu[indice].icono),
                 trailing:
-                    indice == CollapsibleSideMenu.indiceAlertas &&
+                    indice == CollapsibleSideMenu.indiceSeguimiento &&
                         SeguimientoService.totalNuevos > 0
                     ? Badge(
                         label: Text(
@@ -387,10 +396,10 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           actions: [
-            const BotonNotificacionesSoporte(),
             IconButton(
-              tooltip: "Ayuda",
-              icon: const Icon(Icons.help_outline_rounded),
+              tooltip: 'Ayuda',
+              icon: const Icon(Icons.help_outline_rounded, size: 18),
+              visualDensity: VisualDensity.compact,
               onPressed: () => AyudaPlataforma.mostrar(context),
             ),
             UserProfileHeaderAction(onLogout: _cerrarSesion),

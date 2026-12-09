@@ -28,6 +28,7 @@ import 'contratos_contratista_entidad_screen.dart';
 import 'control_interno_panel.dart';
 import 'sections/entidades_section.dart';
 import 'sections/procesos_section.dart';
+import 'sections/senales_mosaico.dart';
 import '../tema/cristal.dart';
 import '../services/datos_abiertos.dart';
 
@@ -367,7 +368,7 @@ class _RegionalBreakdownItem {
 class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
   int _selectedTabIndex =
       0; // 0: Resumen, 1: Contratos, 2: Dependencias, 3: Contratistas,
-  // 4: Procesos, 5: Control interno
+  // 4: Procesos, 5: Control interno, 6: Alertas
   bool _isLoadingLive = true;
   bool _consultaResumenIniciada = false;
   bool _isLoadingContractsPage = false;
@@ -478,7 +479,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
     final vista = widget.restaurarVista
         ? EstadoVista.leer(_claveVista)
         : const {};
-    if (vista['tab'] case final int tab when tab >= 0 && tab <= 5) {
+    if (vista['tab'] case final int tab when tab >= 0 && tab <= 6) {
       _selectedTabIndex = tab;
       String? campo(String clave) => switch (vista[clave]) {
         final String valor => valor,
@@ -1715,7 +1716,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
             ? 'Consultando contratos…'
             : '${_formatIntWithDots(_totalContratos)} ${_totalContratos == 1 ? 'contrato' : 'contratos'} · ${_formatCompactCardMillions(_valorTotalContratadoCop)}',
       ),
-      if (_selectedRegionalDept != null)
+      if (_selectedRegionalDept != null && _selectedTabIndex != 6)
         (
           Icons.place_outlined,
           _formatRegionalDisplayName(_selectedRegionalDept!),
@@ -2356,6 +2357,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
       'Contratistas',
       'Procesos',
       'Control interno',
+      'Alertas',
     ];
 
     final tabsRow = Row(
@@ -5199,6 +5201,53 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
     );
   }
 
+  Widget _alertasEntidad(String nit) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Alertas de esta entidad',
+          style: TextStyle(
+            color: Cristal.texto,
+            fontSize: _isMobile ? 20 : 24,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        if (nit.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 16),
+            child: ExpansionTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Cristal.radioTarjeta),
+                side: BorderSide(color: Cristal.borde),
+              ),
+              collapsedShape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Cristal.radioTarjeta),
+                side: BorderSide(color: Cristal.borde),
+              ),
+              backgroundColor: Cristal.vidrioSuave,
+              collapsedBackgroundColor: Cristal.vidrioSuave,
+              leading: const Icon(Icons.fact_check_outlined),
+              title: const Text('Revisión de contratos por año'),
+              childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              children: [
+                ControlInternoPanel.comprobaciones(
+                  whereEntidad: (anio) => _buildEntityWhereClause(
+                    onlyYear2026: true,
+                    includeRegionalFilter: false,
+                    forceYear: anio,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          const SizedBox(height: 12),
+        SenalesMosaico(nitEntidad: nit),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final enProcesos = _selectedTabIndex == 4;
@@ -5221,6 +5270,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
           forceYear: anio,
         ),
       ),
+      6 => _alertasEntidad(nitProcesos.length >= 8 ? nitProcesos : ''),
       _ => _buildResumenTab(),
     };
 
@@ -5241,7 +5291,7 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
                 nombre: _nombreEntidad,
               ),
             _buildProfileTabsBar(),
-            if (!enProcesos && _selectedTabIndex != 3 && _selectedTabIndex != 5)
+            if (_selectedTabIndex <= 2)
               _buildBarraExploracion()
             else if ((enProcesos || _selectedTabIndex == 5) && _tieneRegionales)
               Align(

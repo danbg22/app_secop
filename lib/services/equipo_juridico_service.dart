@@ -6,8 +6,10 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../firebase_options.dart';
+import 'admin_access.dart';
 import 'auth_service.dart';
 import 'consent_service.dart';
+import 'payment_service.dart';
 import 'security_service.dart';
 
 /// Permisos que el Master Jurídico asigna a cada abogado de su equipo.
@@ -190,7 +192,13 @@ class EquipoJuridicoService {
     MiembroEquipo? encontrada;
     final verificadoAntes = _correoVerificado;
     _correoVerificado = user?.emailVerified ?? false;
-    if (user != null && email.isNotEmpty) {
+    final puedeAbrirModulo =
+        !PaymentService.modulosRestringidos ||
+        AdminAccess.esAdministradorVerificado(
+          email,
+          correoVerificado: _correoVerificado,
+        );
+    if (user != null && email.isNotEmpty && puedeAbrirModulo) {
       try {
         final doc = await _db
             .collection(coleccionMiembros)
@@ -206,8 +214,9 @@ class EquipoJuridicoService {
     _consentimientoAceptado = false;
     if (user != null && encontrada != null && encontrada.vigente) {
       try {
-        _consentimientoAceptado =
-            await ConsentService.tieneAceptacionVigente(user.uid);
+        _consentimientoAceptado = await ConsentService.tieneAceptacionVigente(
+          user.uid,
+        );
       } catch (_) {}
     }
     if (verificadoAntes != _correoVerificado ||
@@ -327,6 +336,12 @@ class EquipoJuridicoService {
   }) async {
     final masterUid = _masterUid;
     final correo = _normalizarCorreo(email);
+    if (PaymentService.modulosRestringidos &&
+        !AdminAccess.esAdministrador(correo)) {
+      throw const EquipoJuridicoException(
+        'Por ahora solo puedes agregar cuentas administradoras.',
+      );
+    }
     final nombreLimpio = SecurityService.sanitizePlainText(
       nombre,
       maxLength: 120,
@@ -382,6 +397,9 @@ class EquipoJuridicoService {
       );
     }
 
+    if (PaymentService.modulosRestringidos) {
+      return ResultadoAltaMiembro.cuentaExistenteVinculada;
+    }
     final ResultadoAltaMiembro resultado;
     try {
       resultado = await _crearCuentaSinCerrarSesion(correo, nombreLimpio);
@@ -470,6 +488,12 @@ class EquipoJuridicoService {
   }
 
   static Future<void> reenviarAcceso(MiembroEquipo miembro) async {
+    if (PaymentService.modulosRestringidos &&
+        !AdminAccess.esAdministrador(miembro.email)) {
+      throw const EquipoJuridicoException(
+        'Por ahora el acceso está disponible para cuentas administradoras.',
+      );
+    }
     await FirebaseAuth.instance.sendPasswordResetEmail(email: miembro.email);
   }
 }

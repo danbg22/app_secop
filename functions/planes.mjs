@@ -8,6 +8,10 @@ export const PRECIOS_CENTAVOS = Object.freeze({
 });
 export const ROLES_GRATUITOS = ['contratista', 'juridico_supervision'];
 export const esPlanPago = (rol) => Object.hasOwn(PRECIOS_CENTAVOS, rol);
+// Coordinar con PaymentService.modulosRestringidos y firestore.rules.
+export const MODULOS_RESTRINGIDOS = true;
+export const esPlanDisponiblePublico = (rol) =>
+  esPlanPago(rol) && (!MODULOS_RESTRINGIDOS || rol === 'persona');
 export const sha256 = (valor) => createHash('sha256').update(valor).digest('hex');
 
 export function vencimientoPrueba(creacion, lanzamiento) {

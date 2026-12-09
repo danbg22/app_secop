@@ -50,16 +50,14 @@ final _indicadores = <_Indicador>[
     id: 'directa',
     titulo: 'Contratación directa',
     explicacion:
-        'Parte del valor contratado sin competencia de ofertas. La modalidad '
-        'directa es excepcional; una proporción alta merece revisar sus '
-        'causales.',
+        'Porcentaje del valor contratado mediante contratación directa.',
     norma: 'Ley 1150 de 2007, art. 2 num. 4 · Decreto 1082 de 2015',
     color: Color(0xFF3E63DD),
     icono: Icons.how_to_reg_outlined,
   ),
   _Indicador(
     id: 'inicio_antes_firma',
-    titulo: 'Inicio antes de la firma',
+    titulo: 'Empezó antes de firmar',
     explicacion:
         'Contratos con fecha de inicio anterior a la firma. Puede ser un error '
         'de registro o un hecho cumplido.',
@@ -70,7 +68,7 @@ final _indicadores = <_Indicador>[
   ),
   _Indicador(
     id: 'pagos_mayores',
-    titulo: 'Pagos mayores que el valor',
+    titulo: 'Pagos por encima del contrato',
     explicacion:
         'Lo pagado supera el valor registrado. Puede faltar registrar una '
         'adición con su respaldo presupuestal.',
@@ -82,10 +80,10 @@ final _indicadores = <_Indicador>[
   ),
   const _Indicador(
     id: 'conflicto',
-    titulo: 'Posible conflicto de interés',
+    titulo: 'Contratista y responsable coinciden',
     explicacion:
         'El contratista tiene el mismo documento que el supervisor o el '
-        'ordenador del gasto del contrato.',
+        'funcionario que autorizó el gasto.',
     norma: 'Ley 1474 de 2011, arts. 83 y 84 · Ley 80 de 1993, art. 8 · Ley 1437 de 2011, art. 11',
     color: Color(0xFF8E4EC6),
     icono: Icons.visibility_off_outlined,
@@ -107,11 +105,10 @@ final _indicadores = <_Indicador>[
   ),
   const _Indicador(
     id: 'sin_cierre',
-    titulo: 'Sin acta de cierre',
+    titulo: 'Pendientes de cierre',
     explicacion:
-        'Contratos cuyo plazo ya terminó y no figuran cerrados: siguen en '
-        'ejecución, modificados o terminados sin el acta de cierre o '
-        'liquidación.',
+        'Contratos con plazo vencido que todavía figuran en ejecución, '
+        'modificados o terminados en SECOP.',
     norma: 'Ley 80 de 1993, art. 60 · Ley 1150 de 2007, art. 11 · Decreto 1082 de 2015, art. 2.2.1.1.2.4.3',
     color: Color(0xFFFFB224),
     icono: Icons.assignment_late_outlined,
@@ -146,14 +143,19 @@ class _Resultado {
   final List<Map<String, dynamic>>? filas;
 }
 
-/// Pestaña Control interno del perfil de una entidad: siete tarjetas con
-/// alertas preliminares sobre sus contratos de un año, cada una con la
-/// norma para contrastar. Se calculan al abrir, contando en SECOP II.
+/// Resumen de contratación o comprobaciones de una entidad en SECOP II.
 class ControlInternoPanel extends StatefulWidget {
-  const ControlInternoPanel({super.key, required this.whereEntidad});
+  const ControlInternoPanel({super.key, required this.whereEntidad})
+    : comprobaciones = false;
+
+  const ControlInternoPanel.comprobaciones({
+    super.key,
+    required this.whereEntidad,
+  }) : comprobaciones = true;
 
   /// Condición SoQL de los contratos de la entidad en un año.
   final String Function(int anio) whereEntidad;
+  final bool comprobaciones;
 
   @override
   State<ControlInternoPanel> createState() => _ControlInternoPanelState();
@@ -172,11 +174,14 @@ class _ControlInternoPanelState extends State<ControlInternoPanel> {
   }
 
   String get _base => widget.whereEntidad(_anio);
+  Iterable<_Indicador> get _visibles =>
+      _indicadores.where((i) => (i.id != 'directa') == widget.comprobaciones);
 
   /// Plazo vencido y sin estado Cerrado.
   String get _sinCierre {
     final hoy = DateFormat("yyyy-MM-dd'T'00:00:00.000").format(DateTime.now());
-    return "fecha_de_fin_del_contrato < '$hoy' AND estado_contrato != 'Cerrado'";
+    return "fecha_de_fin_del_contrato < '$hoy' AND upper(estado_contrato) "
+        "in ('EN EJECUCIÓN','EN EJECUCION','MODIFICADO','TERMINADO')";
   }
 
   String? _condicion(_Indicador i) =>
@@ -188,7 +193,7 @@ class _ControlInternoPanelState extends State<ControlInternoPanel> {
       _resultados.clear();
       _fallidos.clear();
     });
-    for (final i in _indicadores) {
+    for (final i in _visibles) {
       unawaited(
         _medir(i)
             .then((r) {
@@ -281,8 +286,7 @@ class _ControlInternoPanelState extends State<ControlInternoPanel> {
       cifra: '$pct %',
       detalle:
           'del valor · ${_miles.format(nDirecta)} de ${_miles.format(n)} contratos',
-      // Se marca para revisar cuando la mitad o más del valor es directa.
-      casos: pct >= 50 ? nDirecta : 0,
+      casos: nDirecta,
     );
   }
 
@@ -391,15 +395,17 @@ class _ControlInternoPanelState extends State<ControlInternoPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!widget.comprobaciones) ...[
+          Text(
+            'Control interno',
+            style: EstiloContractual.titulo.copyWith(fontSize: 24),
+          ),
+          const SizedBox(height: 6),
+        ],
         Text(
-          'Control interno',
-          style: EstiloContractual.titulo.copyWith(fontSize: 24),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Alertas preliminares sobre los contratos de la entidad. Son casos '
-          'para revisar, no conclusiones: cada tarjeta indica la norma que '
-          'conviene contrastar.',
+          widget.comprobaciones
+              ? 'Revisión de los contratos de la entidad registrados en SECOP II para el año seleccionado.'
+              : 'Distribución de la contratación de la entidad por vigencia.',
           style: EstiloContractual.subtitulo,
         ),
         const SizedBox(height: 14),
@@ -433,7 +439,9 @@ class _ControlInternoPanelState extends State<ControlInternoPanel> {
         const SizedBox(height: 18),
         LayoutBuilder(
           builder: (context, c) {
-            final columnas = c.maxWidth >= 1000
+            final columnas = !widget.comprobaciones
+                ? (c.maxWidth >= 780 ? 2 : 1)
+                : c.maxWidth >= 1000
                 ? 3
                 : c.maxWidth >= 620
                 ? 2
@@ -444,7 +452,7 @@ class _ControlInternoPanelState extends State<ControlInternoPanel> {
               spacing: espacio,
               runSpacing: espacio,
               children: [
-                for (final i in _indicadores)
+                for (final i in _visibles)
                   SizedBox(
                     width: ancho,
                     child: _TarjetaIndicador(
@@ -579,27 +587,6 @@ class _TarjetaIndicador extends StatelessWidget {
                     ),
                   ],
                 ),
-              if (r != null && indicador.id == 'directa' && r.casos > 0) ...[
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline_rounded,
-                      size: 15,
-                      color: Cristal.ambar,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      'Proporción alta: conviene revisar',
-                      style: TextStyle(
-                        color: Cristal.ambar,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
               if (sinCasos && indicador.id != 'directa' && r.cifra != '—') ...[
                 const SizedBox(height: 4),
                 Row(

@@ -24,14 +24,20 @@ void main() {
     expect(find.textContaining('Continuar al pago'), findsNothing);
   });
 
-  testWidgets('la selección muestra la prueba y el precio por separado', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const MaterialApp(home: EscogerRolScreen()));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'el registro público solo ofrece Persona y detalla sus ventajas',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: EscogerRolScreen()));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Inicia tu prueba gratuita'), findsNWidgets(2));
-    expect(find.text('30 días gratis'), findsNWidgets(2));
-    expect(find.textContaining('Supervisor · 30 días gratis'), findsOneWidget);
-  });
+      expect(find.text('Inicia tu prueba gratuita'), findsOneWidget);
+      expect(find.text('30 días gratis'), findsOneWidget);
+      expect(find.text('Persona'), findsOneWidget);
+      expect(find.textContaining('descarga reportes en PDF'), findsOneWidget);
+      expect(find.textContaining('Equipo jurídico'), findsNothing);
+      expect(find.textContaining('Supervisión de contratos'), findsNothing);
+      expect(find.textContaining('Empresa licitante'), findsNothing);
+      expect(find.textContaining('Veeduría ciudadana'), findsNothing);
+    },
+  );
 }

@@ -5,8 +5,11 @@ import 'dart:convert';
 
 import 'package:app_secop/screens/perfil_entidad_screen.dart';
 import 'package:app_secop/screens/sections/entidades_section.dart';
+import 'package:app_secop/screens/sections/senales_mosaico.dart';
 import 'package:app_secop/services/datos_abiertos.dart';
+import 'package:app_secop/services/senales_service.dart';
 import 'package:app_secop/tema/cristal.dart';
+import 'package:app_secop/utils/anios_secop.dart';
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/test.dart';
@@ -41,7 +44,90 @@ void main() {
   tearDown(() {
     DatosAbiertos.clientePruebas = null;
     DatosAbiertos.limpiarCache();
+    SenalesService.fijas = null;
   });
+
+  testWidgets(
+    'la ficha separa Control interno de las alertas y consulta solo su NIT',
+    (tester) async {
+      final consultas = <String>[];
+      DatosAbiertos.clientePruebas = MockClient((request) async {
+        consultas.add(request.url.queryParameters[r'$where'] ?? '');
+        return http.Response('[]', 200);
+      });
+      SenalesService.fijas = [
+        SenalDetectada.desdeMapa('alerta-entidad', {
+          'regla': 'inicio_antes_firma',
+          'entidad': 'Instituto de esta ficha',
+          'nitEntidad': '800432123',
+          'objeto': 'Contrato de la entidad consultada',
+          'fechaFirma': DateTime.utc(AniosSecop.actual, 1, 10),
+        }),
+        SenalDetectada.desdeMapa('alerta-otra', {
+          'regla': 'inicio_antes_firma',
+          'entidad': 'Instituto diferente',
+          'nitEntidad': '800432124',
+          'objeto': 'Contrato ajeno',
+          'fechaFirma': DateTime.utc(AniosSecop.actual, 1, 10),
+        }),
+      ];
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 1400);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaCristal(),
+          home: const PerfilEntidadScreen(
+            entity: EntitySummaryRecord(
+              name: 'Instituto de esta ficha',
+              nit: '800432123',
+              location: 'Valledupar, Cesar',
+              municipio: 'Valledupar',
+              departamento: 'Cesar',
+              category: 'Territorial',
+              emblemType: EntityEmblemType.haciendaSeal,
+              contractsCount: 0,
+              contractsFormatted: '0',
+              amountMillions: 0,
+              amountFormatted: '0',
+              dependenciesCount: 0,
+              uniqueContractors: 0,
+              secopKeywords: [],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Control interno'));
+      await tester.pumpAndSettle();
+      expect(find.text('Contratación directa'), findsOneWidget);
+      expect(find.byType(SenalesMosaico), findsNothing);
+      expect(
+        consultas.any((where) => where.contains('valor_pagado >')),
+        isFalse,
+      );
+
+      await tester.tap(find.text('Alertas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Contrato de la entidad consultada'), findsOneWidget);
+      expect(find.text('Contrato ajeno'), findsNothing);
+      expect(find.text('Todos los departamentos'), findsNothing);
+      await tester.tap(find.byType(PopupMenuButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('${AniosSecop.actual}').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Contrato de la entidad consultada'), findsOneWidget);
+      expect(find.text('Contrato ajeno'), findsNothing);
+
+      await tester.tap(find.text('Revisión de contratos por año'));
+      await tester.pumpAndSettle();
+      final comprobaciones = consultas.where(
+        (where) => where.contains('valor_pagado >'),
+      );
+      expect(comprobaciones.single, contains('nit_entidad in (800432123'));
+    },
+  );
 
   Future<void> abrir(WidgetTester tester) async {
     tester.view.devicePixelRatio = 1;

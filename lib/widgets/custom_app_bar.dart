@@ -7,6 +7,7 @@ import 'user_profile_header_action.dart';
 import '../tema/cristal.dart';
 import '../services/app_instalable_service.dart';
 import 'boton_instalar_app.dart';
+import 'boton_notificaciones_soporte.dart';
 
 /// Cabecera estandarizada de Contrata Legal para todas las pantallas del SaaS.
 /// Unifica buscador opcional, título/navegación opcional, una única campana de
@@ -238,8 +239,13 @@ class CustomUserHeaderActions extends StatelessWidget {
       return;
     }
 
-    if (value == 'accumulate_role') {
+    if (value == 'suscripcion') {
       Navigator.of(context).pushNamed('/planes');
+      return;
+    }
+
+    if (value == 'soporte') {
+      Navigator.of(context).pushNamed('/mis-solicitudes');
       return;
     }
 
@@ -300,7 +306,9 @@ class CustomUserHeaderActions extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  'Roles: ${AuthService.getActiveUserRoleDisplayLabel()}',
+                  AuthService.isActiveUserAdmin
+                      ? 'Administrador'
+                      : AuthService.getActiveUserRoleDisplayLabel(),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -316,18 +324,18 @@ class CustomUserHeaderActions extends StatelessWidget {
       ),
       const PopupMenuDivider(height: 10),
       PopupMenuItem<String>(
-        value: 'accumulate_role',
+        value: 'suscripcion',
         padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: Row(
           children: [
             Icon(
-              Icons.add_moderator_outlined,
+              Icons.receipt_long_outlined,
               size: 19,
               color: Cristal.acentoClaro,
             ),
             SizedBox(width: 10),
             Text(
-              'Acumular / Añadir rol',
+              'Mi suscripción',
               style: TextStyle(
                 color: Cristal.acentoClaro,
                 fontSize: 13.3,
@@ -336,6 +344,11 @@ class CustomUserHeaderActions extends StatelessWidget {
             ),
           ],
         ),
+      ),
+      const PopupMenuItem<String>(
+        value: 'soporte',
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: BotonNotificacionesSoporte.enMenu(),
       ),
       if (AppInstalable.disponible.value)
         PopupMenuItem<String>(

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/auth_service.dart';
+import '../services/payment_service.dart';
 import '../tema/cristal.dart';
 import 'pqrs_help_dialog.dart';
 
@@ -81,7 +83,7 @@ class _CartillaUso extends StatelessWidget {
       'Seguir novedades y consultar soporte',
       Icons.notifications_none_rounded,
       [
-        'Pulsa Seguir en los perfiles que quieras vigilar. La campana de Alertas reúne las novedades de seguimiento.',
+        'Pulsa Seguir en los perfiles que quieras vigilar. Abre Seguimiento para ver sus contratos nuevos.',
         'Desde Ayuda, elige Enviar un mensaje a soporte. Completa el asunto y el mensaje y guarda el número de radicado.',
         'Abre el ícono de mensajes de soporte para consultar tus solicitudes y leer las respuestas.',
       ],
@@ -91,7 +93,7 @@ class _CartillaUso extends StatelessWidget {
       Icons.manage_accounts_outlined,
       [
         'Si la plataforma solicita tu cédula, escribe el número de tu cuenta. Si ya está vinculada a otra cuenta, recupera el acceso a esa cuenta o contacta a soporte.',
-        'En Planes, abre la opción Suscripción del plan que quieras revisar. Allí puedes confirmar un pago y consultar la renovación, si está disponible.',
+        'Abre Mi suscripción para consultar tu plan, el estado de tu pago y la renovación cuando esté disponible.',
         'Si autorizaste un cobro automático, revisa la fecha del próximo pago. Cancela la renovación al menos 24 horas antes para evitar ese cobro.',
       ],
     ),
@@ -116,25 +118,28 @@ class _CartillaUso extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final (titulo, icono, pasos) in capitulos)
-              ExpansionTile(
-                leading: Icon(icono, color: Cristal.acentoClaro),
-                title: Text(titulo),
-                children: [
-                  for (final (indice, paso) in pasos.indexed)
-                    ListTile(
-                      dense: true,
-                      leading: CircleAvatar(
-                        radius: 12,
-                        backgroundColor: Cristal.doradoVidrio,
-                        child: Text(
-                          '${indice + 1}',
-                          style: TextStyle(color: Cristal.texto),
+              if (titulo != 'Usar el flujo de supervisión' ||
+                  !PaymentService.modulosRestringidos ||
+                  AuthService.isActiveUserAdmin)
+                ExpansionTile(
+                  leading: Icon(icono, color: Cristal.acentoClaro),
+                  title: Text(titulo),
+                  children: [
+                    for (final (indice, paso) in pasos.indexed)
+                      ListTile(
+                        dense: true,
+                        leading: CircleAvatar(
+                          radius: 12,
+                          backgroundColor: Cristal.doradoVidrio,
+                          child: Text(
+                            '${indice + 1}',
+                            style: TextStyle(color: Cristal.texto),
+                          ),
                         ),
+                        title: Text(paso),
                       ),
-                      title: Text(paso),
-                    ),
-                ],
-              ),
+                  ],
+                ),
           ],
         ),
       ),

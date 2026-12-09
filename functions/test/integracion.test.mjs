@@ -53,14 +53,23 @@ test('alta, vigencia de Firestore, corte, pago anticipado y confirmación idempo
 
     const equipo = await alta('equipo_juridico', '126800001');
     const antes = await invocar(equipo, 'estado');
-    assert.equal(antes.pruebaHasta, equipo.creado + 30 * DIA);
-    assert.ok(antes.roles.includes('equipo_juridico'));
-    assert.ok(antes.roles.includes('contratista'));
+    assert.equal(antes.pruebaHasta, 0);
+    assert.equal(antes.rolInicial, 'persona');
+    assert.deepEqual(antes.roles, []);
+    await assert.rejects(
+      invocar(equipo, 'iniciarPago', { rol: 'equipo_juridico' }),
+      { code: 'permission-denied' },
+    );
 
     const procesoId = 'a'.repeat(32);
     await db.doc(`procesos_contratacion/${procesoId}`).set({ equipoUid: equipo.uid });
     await db.doc('directorio_supervision/800111111/supervisores/test').set({ x: 1 });
-    assert.equal((await pedir(equipo, `procesos_contratacion/${procesoId}`)).status, 200);
+    await db.doc(`accesos_planes/${equipo.uid}`).update({
+      pruebaRol: 'equipo_juridico',
+      pruebaHasta: Timestamp.fromMillis(equipo.creado + 30 * DIA),
+    });
+    assert.equal((await pedir(equipo, `procesos_contratacion/${procesoId}`)).status, 403);
+    assert.deepEqual((await invocar(equipo, 'estado')).roles, []);
     assert.equal((await pedir(equipo, `accesos_planes/${equipo.uid}`, {
       method: 'PATCH', body: JSON.stringify({ fields: { historicos: { arrayValue: {
         values: [{ stringValue: 'equipo_juridico' }],
@@ -75,13 +84,14 @@ test('alta, vigencia de Firestore, corte, pago anticipado y confirmación idempo
       method: 'PATCH', body: JSON.stringify({ fields: { uid: { stringValue: equipo.uid } } }),
     })).status, 403);
 
-    const repetido = await alta('persona', '126800001');
+    const persona = await alta('persona', '126800002');
+    const prueba = await invocar(persona, 'estado');
+    assert.equal(prueba.pruebaHasta, persona.creado + 30 * DIA);
+    assert.deepEqual(prueba.roles, ['persona']);
+    const repetido = await alta('persona', '126800002');
     const sinSegundaPrueba = await invocar(repetido, 'estado');
     assert.equal(sinSegundaPrueba.pruebaHasta, 0);
     assert.deepEqual(sinSegundaPrueba.roles, []);
-
-    const persona = await alta('persona', '126800002');
-    const prueba = await invocar(persona, 'estado');
     const inicioPago = await invocar(persona, 'iniciarPago', { rol: 'persona' });
     const checkout = new URL(inicioPago.url);
     const referencia = checkout.searchParams.get('reference');

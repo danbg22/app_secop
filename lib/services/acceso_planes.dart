@@ -41,15 +41,16 @@ class EstadoPlanes {
         datos['accesosAnteriores'] as List? ?? const [],
       ),
       _pagadosHasta = Map<String, int>.from(datos['pagadosHasta'] as Map),
-      rolInicial = datos['rolInicial'] as String,
-      rolPrueba = datos['pruebaRol'] as String?,
+      rolInicial = PaymentService.rolPublico(datos['rolInicial'] as String?),
+      rolPrueba = _pruebaPublica(datos['pruebaRol'] as String?),
       _pruebaHasta = datos['pruebaHasta'] as int,
       _equipoHasta = datos['graciaEquipoHasta'] as int,
       preparando = datos['preparando'] == true,
       renovaciones = {
         if (datos['renovaciones'] case final Map mapa)
           for (final entrada in mapa.entries)
-            if (entrada.value is Map)
+            if (entrada.value is Map &&
+                PaymentService.permiteRolPublico(entrada.key.toString()))
               entrada.key.toString(): RenovacionPlan.desdeMapa(
                 entrada.value as Map,
               ),
@@ -135,10 +136,13 @@ class EstadoPlanes {
   final bool admin;
   final Map<String, RenovacionPlan> renovaciones;
 
+  static String? _pruebaPublica(String? rol) =>
+      rol != null && PaymentService.permiteRolPublico(rol) ? rol : null;
+
   int get _ahora => _ahoraServidor + _reloj.elapsedMilliseconds;
   int get _restantePrueba => _pruebaHasta - _ahora;
   bool get enPrueba => !admin && rolPrueba != null && _restantePrueba > 0;
-  bool get bloqueoConfirmado => _roles.isEmpty && !preparando;
+  bool get bloqueoConfirmado => roles.isEmpty && !preparando;
   bool get pruebaVencida => rolPrueba != null && _restantePrueba <= 0;
   int get diasPrueba =>
       enPrueba ? (_restantePrueba / Duration.millisecondsPerDay).ceil() : 0;
@@ -160,7 +164,8 @@ class EstadoPlanes {
     String? plan;
     for (final pago in _pagadosHasta.entries) {
       final renovacion = renovaciones[pago.key];
-      if (pago.value <= ahora ||
+      if (!PaymentService.permiteRolPublico(pago.key) ||
+          pago.value <= ahora ||
           pago.value > limite ||
           _historicos.contains(pago.key) ||
           renovacion?.activa == true ||
@@ -188,6 +193,8 @@ class EstadoPlanes {
         (rol == rolPrueba && _pruebaHasta > ahora);
     final puedeUsarGratis = !_pagos.contains(rolInicial) || _roles.any(propio);
     return _roles.where((rol) {
+      if (admin) return true;
+      if (!PaymentService.permiteRolPublico(rol)) return false;
       if (!_pagos.contains(rol)) return puedeUsarGratis;
       return propio(rol) || (rol == 'equipo_juridico' && _equipoHasta > ahora);
     }).toSet();
@@ -445,6 +452,9 @@ abstract final class AccesoPlanes {
   }
 
   static Future<Uri> iniciarPago(String rol) async {
+    if (!PaymentService.permiteRolPublico(rol)) {
+      throw const AccesoPlanesException('Este plan no está disponible.');
+    }
     if (!pagosEnLineaDisponibles) {
       throw const AccesoPlanesException(
         'Contacta a soporte para activar tu plan.',

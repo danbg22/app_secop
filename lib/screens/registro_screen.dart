@@ -44,8 +44,9 @@ class _RegistroScreenState extends State<RegistroScreen> {
   bool _aceptaPolitica = false;
   bool _mostrarErrorPolitica = false;
 
-  RolPaqueteConfig get _rolConfig =>
-      PaymentService.obtenerConfiguracionRol(widget.rolSeleccionadoId);
+  RolPaqueteConfig get _rolConfig => PaymentService.obtenerConfiguracionRol(
+    PaymentService.rolPublico(widget.rolSeleccionadoId),
+  );
 
   @override
   void dispose() {
@@ -554,7 +555,9 @@ class _RegistroScreenState extends State<RegistroScreen> {
                               currentStep: 2,
                               totalSteps: 2,
                               onBack: _cambiarRol,
-                              backLabel: 'Cambiar rol',
+                              backLabel: PaymentService.modulosRestringidos
+                                  ? 'Volver'
+                                  : 'Cambiar rol',
                               showBrandLogo: false,
                             ),
                             SizedBox(height: isMobile ? 10 : 14),
@@ -1035,7 +1038,9 @@ class _RegistroScreenState extends State<RegistroScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          'Rol elegido: ${rol.nombre}',
+                          PaymentService.modulosRestringidos
+                              ? rol.nombrePlan
+                              : 'Rol elegido: ${rol.nombre}',
                           style: TextStyle(
                             color: Cristal.texto,
                             fontSize: isMobile ? 15.5 : 17,
@@ -1089,10 +1094,13 @@ class _RegistroScreenState extends State<RegistroScreen> {
                   ],
                 ),
               ),
-              if (!isMobile) ...[const SizedBox(width: 10), cambiarRolBtn],
+              if (!PaymentService.modulosRestringidos && !isMobile) ...[
+                const SizedBox(width: 10),
+                cambiarRolBtn,
+              ],
             ],
           ),
-          if (isMobile) ...[
+          if (!PaymentService.modulosRestringidos && isMobile) ...[
             const SizedBox(height: 10),
             SizedBox(width: double.infinity, child: cambiarRolBtn),
           ],

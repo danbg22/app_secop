@@ -28,9 +28,9 @@ class PortadaScreen extends StatelessWidget {
       cardBg: Cristal.vidrioSuave,
     ),
     _PortadaFeature(
-      icon: Icons.verified_user_rounded,
-      title: 'Gestión con trazabilidad',
-      description: 'Equipos jurídicos estructuran contratos en línea, invitan contratistas y validan documentos dejando registro de cada paso.',
+      icon: Icons.notifications_none_rounded,
+      title: 'Alertas y seguimiento',
+      description: 'Revisa alertas en contratación pública y sigue los contratos nuevos de las entidades y proveedores que te interesan.',
       color: Cristal.legible(const Color(0xFF22D3EE)),
       tint: Color(0x2414B8A6),
       cardBg: Cristal.vidrioSuave,
