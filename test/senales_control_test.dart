@@ -9,7 +9,9 @@ void main() {
     final fuente = File('functions/senales.mjs').readAsStringSync();
     final ids = {
       ...RegExp(r"id: '([a-z_]+)'").allMatches(fuente).map((m) => m[1]!),
-      ...RegExp(r"base\('([a-z_]+)'").allMatches(fuente).map((m) => m[1]!),
+      ...RegExp(r"(?:base|porEntidad)\('([a-z_]+)'")
+          .allMatches(fuente)
+          .map((m) => m[1]!),
     };
     expect(ids, isNotEmpty);
     for (final id in ids) {

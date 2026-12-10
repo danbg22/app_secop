@@ -102,9 +102,9 @@ class SenalControl {
       titulo: 'Pagos sin supervisor registrado',
       corto: 'Pagos sin supervisor registrado',
       explicacion:
-          'En la revisión, SECOP mostraba pagos en un contrato en ejecución '
-          'con el nombre y el documento del supervisor vacíos o sin definir. '
-          'Revise quién fue designado para supervisarlo.',
+          'La entidad tiene contratos en ejecución, firmados ese año, con '
+          'pagos y con el nombre y el documento del supervisor vacíos o sin '
+          'definir. Revise quién fue designado para supervisar cada uno.',
       norma: 'Ley 1474 de 2011, arts. 83 y 84',
       color: Color(0xFF0F9C8C),
       icono: Icons.person_search_outlined,
@@ -114,9 +114,9 @@ class SenalControl {
       titulo: 'Plazo vencido y contrato en ejecución',
       corto: 'Plazo vencido',
       explicacion:
-          'Al revisar SECOP, el contrato figuraba en ejecución aunque la '
-          'fecha de fin registrada había pasado hace 30 días o más. '
-          'Revise si hubo prórrogas o cambios de estado.',
+          'La entidad tiene contratos, firmados ese año, que figuran en '
+          'ejecución aunque su fecha de fin pasó hace 30 días o más. Revise '
+          'si hubo prórrogas o si falta actualizar su estado o cerrarlos.',
       norma: 'Colombia Compra Eficiente · Guía de gestión contractual SECOP II',
       color: Color(0xFF436FD5),
       icono: Icons.timer_off_outlined,

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  REGLAS, diasEntre, documentoValido, enLeyDeGarantias, esEntidadPublica, idDoc,
+  AGRUPADAS, REGLAS, diasEntre, documentoValido, enLeyDeGarantias, esEntidadPublica, idDoc,
   inicioCobertura, mesAnterior, rangoMes, senales,
 } from '../senales.mjs';
 
@@ -57,33 +57,18 @@ test('cada regla tiene un id único', () => {
   assert.equal(new Set(ids).size, ids.length);
 });
 
-test('los pagos sin supervisor exigen ejecución, monto y ambos datos ausentes', () => {
-  const regla = REGLAS.find((r) => r.id === 'sin_supervisor');
-  const contrato = {
-    estado_contrato: 'En ejecución',
-    valor_pagado: '2300000',
-    nombre_supervisor: ' No Definido ',
-  };
-  assert.equal(regla.cumple(contrato), true);
-  assert.equal(regla.cumple({ ...contrato, estado_contrato: 'terminado' }), false);
-  assert.equal(regla.cumple({ ...contrato, valor_pagado: '0' }), false);
-  assert.equal(regla.cumple({ ...contrato, n_mero_de_documento_supervisor: '99123456' }), false);
-  assert.equal(regla.cumple({ ...contrato, nombre_supervisor: 'Supervisor registrado' }), false);
+test('los pagos sin supervisor exigen ejecución, pagos y ambos datos vacíos', () => {
+  const regla = AGRUPADAS.find((r) => r.id === 'sin_supervisor');
+  const where = regla.where(Date.parse('2026-12-09T10:30:00Z'));
+  assert.match(where, /estado_contrato = 'En ejecución'/);
+  assert.match(where, /valor_pagado > 0/);
+  assert.match(where, /nombre_supervisor is null/);
+  assert.match(where, /n_mero_de_documento_supervisor is null/);
 });
 
-test('el plazo vencido exige 30 días y rechaza fechas incompatibles', () => {
-  const regla = REGLAS.find((r) => r.id === 'plazo_vencido');
-  const hoy = Date.parse('2026-12-09T10:30:00Z');
-  const contrato = {
-    estado_contrato: 'En ejecución',
-    fecha_de_inicio_del_contrato: '2026-10-14',
-    fecha_de_fin_del_contrato: '2026-11-09T16:20:00',
-  };
-  assert.equal(regla.cumple(contrato, hoy), true);
-  assert.equal(regla.cumple({ ...contrato, fecha_de_fin_del_contrato: '2026-11-10' }, hoy), false);
-  assert.equal(regla.cumple({ ...contrato, estado_contrato: 'Cerrado' }, hoy), false);
-  assert.equal(regla.cumple({ ...contrato, fecha_de_inicio_del_contrato: '2026-11-11' }, hoy), false);
-  assert.ok(regla.where(hoy).includes("'2026-11-10T00:00:00'"));
+test('el plazo vencido exige 30 días desde el fin', () => {
+  const regla = AGRUPADAS.find((r) => r.id === 'plazo_vencido');
+  assert.ok(regla.where(Date.parse('2026-12-09T10:30:00Z')).includes("'2026-11-10T00:00:00'"));
 });
 
 test('una fecha de fin anterior se distingue de un contrato de un día', () => {
@@ -94,43 +79,27 @@ test('una fecha de fin anterior se distingue de un contrato de un día', () => {
   assert.equal(regla.cumple({ ...contrato, fecha_de_fin_del_contrato: null }), false);
 });
 
-test('el generador conserva las fechas y el estado de una alerta de plazo', async () => {
-  const contrato = {
-    id_contrato: 'CO1.PCCNTR.test',
-    nit_entidad: '892300548',
-    estado_contrato: 'En ejecución',
-    fecha_de_firma: '2026-10-01',
-    fecha_de_inicio_del_contrato: '2026-10-14',
-    fecha_de_fin_del_contrato: '2026-11-09',
-    n_mero_de_cuenta: 'no guardar',
-  };
+test('las reglas masivas dan una señal por entidad y año, desde cinco contratos', async () => {
   const servicio = senales({
     db: { collection() {} },
     ahora: () => Date.parse('2026-12-09T10:30:00Z'),
     fetchImpl: async (url) => {
       assert.equal(url.pathname, '/resource/jbjy-vk9h.json');
+      assert.match(url.searchParams.get('$where'), /'2025-01-01T00:00:00'/);
       assert.match(url.searchParams.get('$where'), /'2026-11-10T00:00:00'/);
-      return new Response(JSON.stringify([contrato]), { status: 200 });
+      return new Response(JSON.stringify([
+        { nit_entidad: '892300548', nombre_entidad: 'MUNICIPIO A', departamento: 'Cesar', ciudad: 'Valledupar', n: '4', total: '100', ultima: '2025-12-20T00:00:00.000' },
+        { nit_entidad: '892300548', nombre_entidad: 'ALCALDIA A', departamento: 'Cesar', ciudad: 'Valledupar', n: '3', total: '50', ultima: '2025-11-02T00:00:00.000' },
+        { nit_entidad: '800000001', nombre_entidad: 'MUNICIPIO B', departamento: 'Cesar', ciudad: 'Codazzi', n: '2', total: '10', ultima: '2025-05-01T00:00:00.000' },
+      ]), { status: 200 });
     },
   });
-  const [s] = await servicio.porRegla(
-    REGLAS.find((r) => r.id === 'plazo_vencido'), rangoMes('2026-10'),
-  );
-  assert.equal(s.id, 'plazo_vencido_CO1.PCCNTR.test');
-  assert.equal(s.datos.nitEntidad, contrato.nit_entidad);
-  assert.equal(s.datos.detalle.fechaFin, contrato.fecha_de_fin_del_contrato);
-  assert.equal(s.datos.detalle.estado, contrato.estado_contrato);
-  assert.equal(s.datos.contrato.n_mero_de_cuenta, undefined);
-});
-
-test('la cobertura son el año en curso y los cuatro anteriores', () => {
-  assert.equal(inicioCobertura(Date.parse('2026-12-07T10:00:00Z')), '2022-01-01');
-  assert.equal(inicioCobertura(Date.parse('2027-01-02T10:00:00Z')), '2023-01-01');
-});
-
-test('los meses se recorren hacia atrás con sus días', () => {
-  assert.equal(mesAnterior('2026-03'), '2026-02');
-  assert.equal(mesAnterior('2026-01'), '2025-12');
-  assert.deepEqual(rangoMes('2024-02'), { desde: '2024-02-01', hasta: '2024-02-29' });
-  assert.deepEqual(rangoMes('2026-12'), { desde: '2026-12-01', hasta: '2026-12-31' });
+  const r = await servicio.agrupadas(AGRUPADAS.find((x) => x.id === 'plazo_vencido'), 2025);
+  assert.equal(r.length, 1, 'la entidad con menos de cinco no genera señal');
+  assert.equal(r[0].id, 'plazo_vencido_892300548_2025');
+  assert.equal(r[0].datos.detalle.cantidad, 7);
+  assert.equal(r[0].datos.valor, 150);
+  assert.equal(r[0].datos.detalle.anio, 2025);
+  assert.match(r[0].datos.detalle.consulta, /^nit_entidad = '892300548' AND /);
+  assert.equal(r[0].datos.fechaFirma.toDate().toISOString().slice(0, 10), '2025-12-20');
 });

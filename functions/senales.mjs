@@ -7,7 +7,7 @@
 // Cada señal es independiente; ninguna afirma una falta, solo indica qué
 // revisar. Los textos y las normas que se muestran viven en la app
 // (lib/data/senales_control.dart); aquí solo va el identificador de la regla.
-import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue, Timestamp } from 'firebase-admin/firestore';
 
 const BASE = 'https://www.datos.gov.co/resource/';
 const CONTRATOS = 'jbjy-vk9h';
@@ -31,7 +31,6 @@ export const LEY_DE_GARANTIAS = [
 const ESTADO_EJECUCION = 'En ejecución';
 const MARGEN_VENCIMIENTO_DIAS = 30;
 const MARCAS_VACIAS = ['', 'no definido', 'no aplica', 'sin definir', 'n/a', '-', '0'];
-const sinDato = (dato) => MARCAS_VACIAS.includes(String(dato ?? '').trim().toLowerCase());
 const sinDatoSoql = (columna) =>
   `(${columna} is null OR lower(trim(${columna})) in (${MARCAS_VACIAS.map((v) => `'${v}'`).join(',')}))`;
 
@@ -62,33 +61,31 @@ export const REGLAS = [
     cumple: (c) => documentoValido(c.documento_proveedor),
   },
   {
-    id: 'sin_supervisor',
-    where: `estado_contrato = '${ESTADO_EJECUCION}' AND valor_pagado > 0 AND `
-      + sinDatoSoql('nombre_supervisor') + ' AND ' + sinDatoSoql('n_mero_de_documento_supervisor'),
-    cumple: (c) => c.estado_contrato === ESTADO_EJECUCION
-      && Number(c.valor_pagado) > 0
-      && sinDato(c.nombre_supervisor)
-      && sinDato(c.n_mero_de_documento_supervisor),
-  },
-  {
-    id: 'plazo_vencido',
-    where: (hoy) => `estado_contrato = '${ESTADO_EJECUCION}' AND `
-      + `fecha_de_fin_del_contrato < '${fechaIso(hoy - (MARGEN_VENCIMIENTO_DIAS - 1) * DIA)}T00:00:00' `
-      + 'AND fecha_de_inicio_del_contrato <= fecha_de_fin_del_contrato',
-    cumple: (c, hoy) => {
-      const plazo = diasEntre(c.fecha_de_inicio_del_contrato, c.fecha_de_fin_del_contrato);
-      const vencido = diasEntre(c.fecha_de_fin_del_contrato, fechaIso(hoy));
-      return c.estado_contrato === ESTADO_EJECUCION
-        && plazo !== null && plazo >= 0 && vencido !== null && vencido >= MARGEN_VENCIMIENTO_DIAS;
-    },
-  },
-  {
     id: 'fin_antes_inicio',
     where: 'date_trunc_ymd(fecha_de_fin_del_contrato) < date_trunc_ymd(fecha_de_inicio_del_contrato)',
     cumple: (c) => {
       const plazo = diasEntre(c.fecha_de_inicio_del_contrato, c.fecha_de_fin_del_contrato);
       return plazo !== null && plazo < 0;
     },
+  },
+];
+
+// Reglas con decenas o cientos de miles de contratos en cinco años (plazo
+// vencido, pagos sin supervisor): una señal por entidad y año con cuántos
+// contratos cumplen, contados completos. Por contrato, el límite de cada
+// consulta dejaba una muestra cortada y tapaba las demás señales.
+export const MINIMO_POR_ENTIDAD = 5;
+export const AGRUPADAS = [
+  {
+    id: 'sin_supervisor',
+    where: () => `estado_contrato = '${ESTADO_EJECUCION}' AND valor_pagado > 0 AND `
+      + sinDatoSoql('nombre_supervisor') + ' AND ' + sinDatoSoql('n_mero_de_documento_supervisor'),
+  },
+  {
+    id: 'plazo_vencido',
+    where: (hoy) => `estado_contrato = '${ESTADO_EJECUCION}' AND `
+      + `fecha_de_fin_del_contrato < '${fechaIso(hoy - (MARGEN_VENCIMIENTO_DIAS - 1) * DIA)}T00:00:00' `
+      + 'AND fecha_de_inicio_del_contrato <= fecha_de_fin_del_contrato',
   },
 ];
 
@@ -271,9 +268,54 @@ export function senales({ db, fetchImpl = fetch, ahora = () => Date.now() }) {
     return encontradas;
   }
 
+  // Una señal por entidad con cuántos contratos cumplen [filtro]. La app
+  // consulta la lista con `detalle.consulta` al abrirla.
+  async function porEntidad(regla, filtro, { clave, minimo = 1, detalle = {} }) {
+    const grupos = await soql(CONTRATOS, {
+      $select: 'nit_entidad, nombre_entidad, departamento, ciudad, count(*) as n, sum(valor_del_contrato) as total, max(fecha_de_firma) as ultima',
+      $where: filtro,
+      $group: 'nit_entidad, nombre_entidad, departamento, ciudad',
+      $limit: '50000',
+    });
+    // Una entidad puede venir con varios nombres o ciudades: se suman.
+    const porNit = new Map();
+    for (const g of grupos) {
+      if (!g.nit_entidad) continue;
+      const previo = porNit.get(g.nit_entidad);
+      const n = Number(g.n) || 0;
+      const total = Number(g.total) || 0;
+      if (!previo) {
+        porNit.set(g.nit_entidad, { ...g, n, total });
+      } else {
+        previo.n += n;
+        previo.total += total;
+        if (String(g.ultima) > String(previo.ultima)) previo.ultima = g.ultima;
+      }
+    }
+    const encontradas = [];
+    for (const g of porNit.values()) {
+      if (g.n < minimo) continue;
+      const nit = String(g.nit_entidad).replace(/'/g, "''");
+      encontradas.push({
+        id: idDoc(regla, g.nit_entidad, clave),
+        datos: {
+          ...base(regla, {
+            nombre_entidad: g.nombre_entidad, nit_entidad: g.nit_entidad,
+            departamento: g.departamento, ciudad: g.ciudad, fecha_de_firma: g.ultima,
+          }),
+          valor: g.total,
+          detalle: {
+            ...detalle, cantidad: g.n, total: g.total,
+            consulta: `nit_entidad = '${nit}' AND ${filtro}`,
+          },
+        },
+      });
+    }
+    return encontradas;
+  }
+
   // Contratación directa firmada en Ley de Garantías: una señal por entidad
-  // y periodo electoral dentro de la cobertura. La app consulta la lista de
-  // contratos con `detalle.consulta` al abrirla.
+  // y periodo electoral dentro de la cobertura.
   async function leyDeGarantias() {
     const desde = inicioCobertura(ahora());
     const hoy = fechaIso(ahora());
@@ -281,46 +323,20 @@ export function senales({ db, fetchImpl = fetch, ahora = () => Date.now() }) {
     for (const p of LEY_DE_GARANTIAS.filter((x) => x.hasta >= desde && x.desde <= hoy)) {
       const hasta = p.hasta < hoy ? p.hasta : hoy;
       const filtro = `${entre({ desde: p.desde, hasta })} AND modalidad_de_contratacion = 'Contratación directa' AND NOT (${EXCEPCIONES_GARANTIAS})`;
-      const grupos = await soql(CONTRATOS, {
-        $select: 'nit_entidad, nombre_entidad, departamento, ciudad, count(*) as n, sum(valor_del_contrato) as total, max(fecha_de_firma) as ultima',
-        $where: filtro,
-        $group: 'nit_entidad, nombre_entidad, departamento, ciudad',
-        $limit: '20000',
-      });
-      // Una entidad puede venir con varios nombres o ciudades: se suman.
-      const porNit = new Map();
-      for (const g of grupos) {
-        if (!g.nit_entidad) continue;
-        const previo = porNit.get(g.nit_entidad);
-        const n = Number(g.n) || 0;
-        const total = Number(g.total) || 0;
-        if (!previo) {
-          porNit.set(g.nit_entidad, { ...g, n, total });
-        } else {
-          previo.n += n;
-          previo.total += total;
-          if (String(g.ultima) > String(previo.ultima)) previo.ultima = g.ultima;
-        }
-      }
-      for (const g of porNit.values()) {
-        const nit = String(g.nit_entidad).replace(/'/g, "''");
-        encontradas.push({
-          id: idDoc('ley_garantias', g.nit_entidad, p.desde),
-          datos: {
-            ...base('ley_garantias', {
-              nombre_entidad: g.nombre_entidad, nit_entidad: g.nit_entidad,
-              departamento: g.departamento, ciudad: g.ciudad, fecha_de_firma: g.ultima,
-            }),
-            valor: g.total,
-            detalle: {
-              cantidad: g.n, total: g.total, desde: p.desde, hasta,
-              consulta: `nit_entidad = '${nit}' AND ${filtro}`,
-            },
-          },
-        });
-      }
+      encontradas.push(...await porEntidad('ley_garantias', filtro, {
+        clave: p.desde, detalle: { desde: p.desde, hasta },
+      }));
     }
     return encontradas;
+  }
+
+  // Reglas agrupadas por entidad y año de firma, en los años de la cobertura.
+  async function agrupadas(regla, anio) {
+    const hoy = ahora();
+    const filtro = `${entre({ desde: `${anio}-01-01`, hasta: `${anio}-12-31` })} AND ${regla.where(hoy)}`;
+    return porEntidad(regla.id, filtro, {
+      clave: anio, minimo: MINIMO_POR_ENTIDAD, detalle: { anio },
+    });
   }
 
   async function guardar(encontradas) {
@@ -346,6 +362,21 @@ export function senales({ db, fetchImpl = fetch, ahora = () => Date.now() }) {
   async function limpiar() {
     const limite = Timestamp.fromMillis(Date.parse(`${inicioCobertura(ahora())}T00:00:00Z`));
     let borradas = 0;
+    // Señales por contrato de reglas que ahora van por entidad
+    // ("plazo_vencido_CO1.PCCNTR.…"): se reemplazan por las agrupadas.
+    for (const regla of AGRUPADAS) {
+      for (;;) {
+        const viejas = await coleccion
+          .where(FieldPath.documentId(), '>=', `${regla.id}_CO1.`)
+          .where(FieldPath.documentId(), '<', `${regla.id}_CO1/`)
+          .limit(400).get();
+        if (viejas.empty) break;
+        const batch = db.batch();
+        viejas.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+        borradas += viejas.size;
+      }
+    }
     for (;;) {
       const viejas = await coleccion.where('fechaFirma', '<', limite).limit(400).get();
       if (viejas.empty) return borradas;
@@ -383,6 +414,14 @@ export function senales({ db, fetchImpl = fetch, ahora = () => Date.now() }) {
     await pasoReglas(reciente(), 'reciente');
     await paso('fraccionamiento', () => fraccionamiento());
     await paso('garantias', () => leyDeGarantias());
+    const primerAnio = Number(inicioCobertura(ahora()).slice(0, 4));
+    const anios = Array.from({ length: ANIOS }, (_, i) => primerAnio + i);
+    for (const regla of AGRUPADAS) {
+      for (let i = 0; i < anios.length; i += 2) {
+        await Promise.all(anios.slice(i, i + 2).map((anio) =>
+          paso(`${regla.id} ${anio}`, () => agrupadas(regla, anio))));
+      }
+    }
 
     // Meses anteriores por turnos, desde donde quedó la ejecución pasada.
     const estadoRef = db.collection('senales_estado').doc('historico');
@@ -415,5 +454,5 @@ export function senales({ db, fetchImpl = fetch, ahora = () => Date.now() }) {
     return { conteos, nuevas, borradas, errores, meses: recorridos };
   }
 
-  return { ejecutar, porRegla, fraccionamiento, leyDeGarantias };
+  return { ejecutar, porRegla, fraccionamiento, leyDeGarantias, agrupadas };
 }

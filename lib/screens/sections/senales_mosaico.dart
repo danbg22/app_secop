@@ -502,13 +502,11 @@ class TarjetaSenal extends StatelessWidget {
       case 'contratista_ordenador':
         return 'Responsable del gasto: ${d['ordenador'] ?? senal.contratista}';
       case 'sin_supervisor':
-        final pagado = d['valorPagado'];
-        return pagado is num ? 'Pagado ${_pesos(pagado)}' : null;
+        final n = d['cantidad'];
+        return '$n contratos firmados en ${d['anio']} con pagos y sin supervisor, por ${_pesos(senal.valor)}';
       case 'plazo_vencido':
-        final fin = _diaDe(d['fechaFin']);
-        return fin == null
-            ? null
-            : 'Plazo hasta el ${_fecha(fin)} · Figura en ejecución';
+        final n = d['cantidad'];
+        return '$n contratos firmados en ${d['anio']} siguen en ejecución con el plazo vencido, por ${_pesos(senal.valor)}';
       case 'fin_antes_inicio':
         final fin = _diaDe(d['fechaFin']);
         final inicio = _diaDe(d['fechaInicio']);
