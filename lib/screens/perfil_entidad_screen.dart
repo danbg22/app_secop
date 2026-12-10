@@ -508,6 +508,13 @@ class _PerfilEntidadScreenState extends State<PerfilEntidadScreen> {
         _contractorsPage = pagina;
       }
     }
+    // Una regional elegida en la búsqueda ("SENA (Regional Cesar)") abre
+    // ya filtrada en ella, no en el consolidado nacional.
+    if (widget.entity.esRegional &&
+        widget.entity.departamento.trim().isNotEmpty &&
+        !vista.containsKey('regionalElegida')) {
+      _selectedRegionalDept = widget.entity.departamento.trim();
+    }
     _seleccionReporte.addListener(_actualizarSeleccion);
     if (_selectedTabIndex <= 2) {
       _iniciarDatosResumen();

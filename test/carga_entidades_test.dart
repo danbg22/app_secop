@@ -429,7 +429,7 @@ void main() {
   );
 
   testWidgets(
-    'una ficha regional busca en toda la entidad hasta elegir un filtro',
+    'una ficha regional abre filtrada en su regional',
     (tester) async {
       final consultas = <String>[];
       DatosAbiertos.clientePruebas = MockClient((request) async {
@@ -497,22 +497,19 @@ void main() {
             w is DropdownButton<String?> &&
             (w.items?.any((i) => i.value == 'Cesar') ?? false),
       );
-      expect(tester.widget<DropdownButton<String?>>(selector).value, isNull);
-      expect(find.text('Transparencia'), findsNothing);
-      expect(
-        consultas.any((where) => where.contains("departamento = 'Cesar'")),
-        isFalse,
-      );
-
-      await tester.tap(selector);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Regional Cesar · 1').last);
-      await tester.pumpAndSettle();
       expect(tester.widget<DropdownButton<String?>>(selector).value, 'Cesar');
+      expect(find.text('Transparencia'), findsNothing);
       expect(
         consultas.any((where) => where.contains("departamento = 'Cesar'")),
         isTrue,
       );
+
+      // Desde ahí se puede volver al consolidado nacional.
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Consolidado nacional').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<DropdownButton<String?>>(selector).value, isNull);
     },
   );
 }
